@@ -12,13 +12,22 @@
   const API_AGENDA = "https://aula-cam.vercel.app/api/agenda";
 
   // modos de salida
-  // Ruta de aprendizaje: los 4 pasos EN ORDEN (ids internos intactos; solo cambia lo visible).
+  // Ruta de aprendizaje: los 4 pasos EN ORDEN (ids internos intactos; íconos SVG vectoriales limpios).
   const MODOS = [
-    { id:"resumen", img:"tema-entiende",  nombre:"Entiende el tema",         desc:"Una explicación clara, paso a paso.",       cta:"Preparar mi resumen", verbo:"📝 Hacer resumen",  carga:"Armando tu resumen",   conteo:false },
-    { id:"retos",   img:"tema-practica",  nombre:"Practica a tu ritmo",      desc:"Ejercicios con pistas, sin calificación.",  cta:"Empezar práctica",    verbo:"✨ Crear mis retos", carga:"Inventando retos",     conteo:true  },
-    { id:"quiz",    img:"tema-comprueba", nombre:"Comprueba lo aprendido",   desc:"Un quiz corto para revisar tu avance.",     cta:"Comenzar quiz",       verbo:"🎮 Crear quiz",     carga:"Armando tu quiz",      conteo:true  },
-    { id:"examen",  img:"tema-examen",    nombre:"Prepárate para el examen", desc:"Preguntas similares a las de clase.",       cta:"Iniciar simulacro",   verbo:"📋 Crear examen",   carga:"Preparando preguntas", conteo:true  },
+    { id:"resumen", nombre:"Entiende el tema",         desc:"Una explicación clara, paso a paso.",       cta:"Preparar mi resumen", verbo:"Hacer resumen",  carga:"Armando tu resumen",   conteo:false },
+    { id:"retos",   nombre:"Practica a tu ritmo",      desc:"Ejercicios con pistas, sin calificación.",  cta:"Empezar práctica",    verbo:"Crear práctica", carga:"Preparando ejercicios", conteo:true  },
+    { id:"quiz",    nombre:"Comprueba lo aprendido",   desc:"Un quiz corto para revisar tu avance.",     cta:"Comenzar quiz",       verbo:"Crear quiz",     carga:"Armando tu quiz",      conteo:true  },
+    { id:"examen",  nombre:"Prepárate para el examen", desc:"Preguntas similares a las de clase.",       cta:"Iniciar simulacro",   verbo:"Crear simulacro",carga:"Preparando preguntas", conteo:true  },
   ];
+  const ICO_MODO = {
+    resumen: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11a3 3 0 0 1 3 3v15a3 3 0 0 0-3-3H4z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H14v18a3 3 0 0 1 3-3h3z"/>',
+    retos:   '<path d="M14.8 5.2 18.8 9.2M4.5 19.5l4.4-.9 9.4-9.4a2 2 0 0 0 0-2.8l-1.2-1.2a2 2 0 0 0-2.8 0L5 14.6z"/>',
+    quiz:    '<circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 5-5.5"/>',
+    examen:  '<path d="M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M9 9h6M9 13h6M9 17h4"/>',
+  };
+  function modoIcono(id, cls){
+    return `<span class="${cls||"pmIco"}" data-modo="${id}" aria-hidden="true"><svg viewBox="0 0 24 24">${ICO_MODO[id]||ICO_MODO.resumen}</svg></span>`;
+  }
 
   // almacenamiento seguro: localStorage si existe, si no, memoria
   const store = {
@@ -139,13 +148,21 @@
   }
 
   // ───────── HOME ─────────
-  // pinta el chip de racha desde SESION.racha (reutilizable: login y refresco al reabrir)
-  function pintarRacha(){
-    const racha = (SESION && SESION.racha) || 0, rc = $("#rachaChip");
-    if(!rc) return;
-    if(racha>=2){ rc.innerHTML = `🔥 <b>${racha}</b> <small>días</small>`; rc.classList.remove("hidden"); }
-    else { rc.classList.add("hidden"); rc.innerHTML=""; }
+  // tema visual (Automático / Claro / Oscuro)
+  function aplicarTema(modo){
+    const root=document.documentElement;
+    if(modo==="light"||modo==="dark"){ root.dataset.theme=modo; store.set("tema", modo); }
+    else { delete root.dataset.theme; store.del("tema"); }
+    pintarBtnTema();
   }
+  function temaVisualActual(){ const t=store.get("tema"); return (t==="light"||t==="dark")?t:"auto"; }
+  function pintarBtnTema(){
+    const b=$("#btnTema"); if(!b) return;
+    const lbl={auto:"Automático",light:"Claro",dark:"Oscuro"}[temaVisualActual()];
+    b.textContent=`Tema: ${lbl}`;
+  }
+  { const b=$("#btnTema"); if(b) b.onclick=()=>{ const o=["auto","light","dark"]; aplicarTema(o[(o.indexOf(temaVisualActual())+1)%o.length]); }; }
+  function pintarRacha(){}
   function entrarHome(){
     $("#vLanding").classList.add("hidden");
     $("#vLogin").classList.add("hidden");
@@ -154,16 +171,8 @@
     const wfam=$("#familiaWrap"); if(wfam) wfam.classList.remove("hidden");
     pintarAvisoAula();   // aula desconectada → aviso de reconectar
     pintarBtnAvisos();
-    const primer = (SESION.nombre||"").split(" ")[0] || "";
-    $("#avatar").textContent = (primer[0]||"?").toUpperCase();
-    $("#avatar").style.setProperty("--c", colorCuenta(SESION.nombre||primer));
-    $("#saludo").innerHTML = `¡Hola, ${escapeHtml(primer)}! 👋`;
-    // racha de días seguidos (se muestra desde el 2º día, para que se sienta ganada)
-    pintarRacha();
-    const g = gradoDeSesion();
-    $("#gradoBadge").innerHTML = g ? `🎓 ${escapeHtml(g)}` : "";
-    $("#gradoBadge").classList.toggle("hidden", !g);
-    // 🆕 novedades del aula: cargar la foto del usuario (servidor) y luego detectar + repintar
+    pintarBtnTema();
+    // novedades del aula: cargar la foto del usuario (servidor) y luego detectar + repintar
     cargarAulaSnap().then(()=>{
       detectarNovedades();
       pintarNovedadesInicio();
@@ -173,7 +182,7 @@
     verMaterias();
     cargarErrores();
     cargarProgreso();
-    cargarCuradoInfo(gradoDeSesion());   // qué temas tienen guía revisada (sello 📗 + botón)
+    cargarCuradoInfo(gradoDeSesion());   // qué temas tienen guía revisada
     cargarAgenda();                      // horario + tareas + notas para el escritorio
     cargarMisionFamilia(true);           // misión que mandó un adulto desde el panel
     verTab("inicio");                    // el día arranca en el escritorio
@@ -316,38 +325,53 @@
     const sinFecha=pend.filter(t=>dias(t)===null);                    // sin fecha o fecha ilegible
     return [...vencidas,...hoy,...sinFecha];
   }
-  // Identidad visual centralizada de materias para toda la Home (color de acento + ícono PNG).
-  // Los PNG (estilo claymorphism de Codex) viven en assets/materias/. El ORDEN importa:
-  // lo más específico primero (sociales antes que ciencias; ed. física antes que física;
-  // química/física/biología antes que "ciencias" genérico).
+  // Identidad visual centralizada de materias: color identificador + ícono SVG vectorial limpio.
+  // El ORDEN importa: lo más específico primero (sociales antes que ciencias; ed. física antes que física).
+  const ICO_MAT={
+    sociales:   '<circle cx="12" cy="12" r="9"/><path d="M3.5 12h17M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+    edfisica:   '<circle cx="12" cy="12" r="9"/><path d="M6.3 6.3c3 2.5 3 8.9 0 11.4M17.7 6.3c-3 2.5-3 8.9 0 11.4M3 12h18"/>',
+    quimica:    '<path d="M9 3h6M10 3v5.5L5.2 17a2.5 2.5 0 0 0 2.2 3.8h9.2a2.5 2.5 0 0 0 2.2-3.8L14 8.5V3"/><path d="M8 15h8"/>',
+    fisica:     '<circle cx="12" cy="12" r="2.2"/><ellipse cx="12" cy="12" rx="9" ry="3.8" transform="rotate(35 12 12)"/><ellipse cx="12" cy="12" rx="9" ry="3.8" transform="rotate(-35 12 12)"/>',
+    biologia:   '<path d="M6 19c2-7 7-12 13-13-1 6-5 11-12 13z"/><path d="M6 19c2.5-2.5 5.5-5 9-7"/>',
+    ciencias:   '<path d="M12 3v4M5 10c0 5 3 8.5 7 11 4-2.5 7-6 7-11"/><circle cx="12" cy="10" r="3"/>',
+    matematica: '<path d="M4.5 7h5M7 4.5v5M14.5 7h5M5 15l4 4M9 15l-4 4M14.5 15.5h5M14.5 18.5h5"/>',
+    ingles:     '<path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-5 4z"/><path d="M8 9h8M8 12.5h5"/>',
+    lenguaje:   '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11a3 3 0 0 1 3 3v15a3 3 0 0 0-3-3H4z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H14v18a3 3 0 0 1 3-3h3z"/>',
+    informatica:'<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8 20h8M12 16.5V20M9 9.5l-2 1.5 2 1.5M15 9.5l2 1.5-2 1.5"/>',
+    robotica:   '<rect x="5" y="7" width="14" height="11" rx="2.5"/><path d="M12 3v4M9 12h.01M15 12h.01M9.5 15h5M3 12h2M19 12h2"/>',
+    musica:     '<path d="M9 17.5V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/>',
+    arte:       '<path d="M12 3a9 9 0 1 0 0 18 2.2 2.2 0 0 0 2-2.2c0-.6-.2-1.1-.5-1.5a1.5 1.5 0 0 1 1.2-2.3H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><circle cx="8" cy="11" r="1"/><circle cx="11" cy="7.8" r="1"/><circle cx="15" cy="8.5" r="1"/>',
+    religion:   '<path d="M12 4v16M7 9h10"/>',
+    pensar:     '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.7.6 1 1.3 1 2.1h5c0-.8.3-1.5 1-2.1A6 6 0 0 0 12 3z"/>',
+    general:    '<path d="M6 4h12a2 2 0 0 1 2 2v14l-8-4-8 4V6a2 2 0 0 1 2-2z"/>',
+  };
   function homeMateriaVisual(nombre){
     const n=norm(limpiaNombreMateria(nombre||""));
-    // Acentos alineados a CHISPA_2.0_DESIGN_SPECIFICATION.md §8 (tabla de materias).
     const visuales=[
-      {key:"sociales",match:/social|historia|geograf|ciudadan/,color:"#4F83D8",img:"ciencias-sociales"},
-      {key:"edfisica",match:/deporte|educaci[oó]n f[ií]sic|ed\.? ?f[ií]sic/,color:"#FF795F",img:"educacion-fisica"},
-      {key:"quimica",match:/qu[ií]m/,color:"#2EAF69",img:"quimica"},
-      {key:"fisica",match:/f[ií]sic/,color:"#2EAF69",img:"fisica"},
-      {key:"biologia",match:/biolog|ambient/,color:"#2EAF69",img:"biologia"},
-      {key:"ciencias",match:/cienc|natural/,color:"#2EAF69",img:"ciencias-naturales"},
-      {key:"matematica",match:/matem|l[oó]gic|algebra|álgebra/,color:"#6753E8",img:"matematica"},
-      {key:"ingles",match:/ingl|idioma|franc/,color:"#9A62D5",img:"ingles"},
-      {key:"lenguaje",match:/lengua|castell|literat|comunic|lider/,color:"#F06F58",img:"lenguaje"},
-      {key:"informatica",match:/inform|comput|tecnolog|program|digital/,color:"#19B8B0",img:"informatica"},
-      {key:"robotica",match:/robot|electr[oó]n/,color:"#19B8B0",img:"robotica"},
-      {key:"musica",match:/m[uú]sic/,color:"#E987AA",img:"musica"},
-      {key:"arte",match:/est[eé]tic|arte|dibujo|pl[aá]st/,color:"#E987AA",img:"educacion-estetica"},
-      {key:"religion",match:/religi/,color:"#9A62D5",img:"religion"},
-      {key:"pensar",match:/pensar|orient|metodolog|filos|acert|razon|convivencia/,color:"#E4A91B",img:"como-pensar"}
+      {key:"sociales",match:/social|historia|geograf|ciudadan/,color:"#3B82F6"},
+      {key:"edfisica",match:/deporte|educaci[oó]n f[ií]sic|ed\.? ?f[ií]sic/,color:"#F43F5E"},
+      {key:"quimica",match:/qu[ií]m/,color:"#10B981"},
+      {key:"fisica",match:/f[ií]sic/,color:"#0D9488"},
+      {key:"biologia",match:/biolog|ambient/,color:"#16A34A"},
+      {key:"ciencias",match:/cienc|natural/,color:"#10B981"},
+      {key:"matematica",match:/matem|l[oó]gic|algebra|álgebra/,color:"#5B4FE9"},
+      {key:"ingles",match:/ingl|idioma|franc/,color:"#8B5CF6"},
+      {key:"lenguaje",match:/lengua|castell|literat|comunic|lider/,color:"#EA580C"},
+      {key:"informatica",match:/inform|comput|tecnolog|program|digital/,color:"#06B6D4"},
+      {key:"robotica",match:/robot|electr[oó]n/,color:"#0EA5E9"},
+      {key:"musica",match:/m[uú]sic/,color:"#EC4899"},
+      {key:"arte",match:/est[eé]tic|arte|dibujo|pl[aá]st/,color:"#D946EF"},
+      {key:"religion",match:/religi/,color:"#7C3AED"},
+      {key:"pensar",match:/pensar|orient|metodolog|filos|acert|razon|convivencia/,color:"#D97706"}
     ];
-    // OJO: el fallback NO puede llamar a colorMateria() — colorMateria delega en esta función,
-    // así que sería recursión infinita para cualquier materia que no matchee (stack overflow que
-    // rompía el forEach de la grilla y dejaba materias sin pintar). Color literal por defecto.
-    return visuales.find(v=>v.match.test(n))||{key:"general",color:"#6753E8",img:"como-pensar"};
+    return visuales.find(v=>v.match.test(n))||{key:"general",color:"#5B4FE9"};
+  }
+  function svgMateria(key){
+    return `<svg viewBox="0 0 24 24" aria-hidden="true">${ICO_MAT[key]||ICO_MAT.general}</svg>`;
   }
   function homeMarcaMateria(nombre,clase){
     const v=homeMateriaVisual(nombre);
-    return `<span class="${clase} h2SubjectVisual h2SubjectVisual--${v.key}"><img src="assets/materias/${v.img}.png" alt="" aria-hidden="true"></span>`;
+    return `<span class="${clase} h2SubjectVisual h2SubjectVisual--${v.key}" style="--subject:${v.color};--c:${v.color}">${svgMateria(v.key)}</span>`;
   }
   function homeIcono(tipo){
     const paths={
@@ -356,33 +380,20 @@
       tarea:'<path d="M7 4h10a2 2 0 0 1 2 2v14H5V6a2 2 0 0 1 2-2z"/><path d="M9 4V2h6v2M8 10h8M8 14h5"/>',
       flecha:'<path d="M5 12h13M14 7l5 5-5 5"/>',
       chispa:'<path d="M12 3c.7 4.7 2.3 6.3 7 7-4.7.7-6.3 2.3-7 7-.7-4.7-2.3-6.3-7-7 4.7-.7 6.3-2.3 7-7z"/>',
-      // ── íconos de "Más para ti" (Chispa 2.0: SVG, nunca emojis) ──
       calendario:'<rect x="4" y="5.5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10.5h16"/>',
       nota:'<path d="M12 4 2.8 8.5 12 13l9.2-4.5z"/><path d="M6.5 10.8V15c0 1.7 2.5 3 5.5 3s5.5-1.3 5.5-3v-4.2"/>',
       familia:'<circle cx="9" cy="8" r="3.2"/><path d="M3 19.5a6 6 0 0 1 12 0"/><path d="M16.5 6.4a2.8 2.8 0 0 1 0 5.6M17 19.5a5 5 0 0 0-1.8-3.8"/>',
       novedad:'<path d="M12 3.5a5 5 0 0 0-5 5c0 4-1.8 4.8-1.8 6.8h13.6c0-2-1.8-2.8-1.8-6.8a5 5 0 0 0-5-5z"/><path d="M10.2 18.5a1.9 1.9 0 0 0 3.6 0"/>',
       refuerzo:'<path d="M12 19.5V6.5"/><path d="M6.5 12 12 6.5l5.5 5.5"/>',
-      lapiz:'<path d="M14.8 5.2 18.8 9.2M4.5 19.5l4.4-.9 9.4-9.4a2 2 0 0 0 0-2.8l-1.2-1.2a2 2 0 0 0-2.8 0L5 14.6z"/>'
+      lapiz:'<path d="M14.8 5.2 18.8 9.2M4.5 19.5l4.4-.9 9.4-9.4a2 2 0 0 0 0-2.8l-1.2-1.2a2 2 0 0 0-2.8 0L5 14.6z"/>',
+      papelera:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/>',
+      check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+      trofeo:'<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/>',
+      compartir:'<path d="M12 3v12M8 7l4-4 4 4M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/>',
+      copiar:'<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+      persona:'<circle cx="12" cy="8" r="4"/><path d="M5.5 20a6.5 6.5 0 0 1 13 0"/>',
     };
     return `<svg viewBox="0 0 24 24" aria-hidden="true">${paths[tipo]||paths.tarea}</svg>`;
-  }
-  // ───────── Chispa (mascota) — config CENTRAL (spec §13: una sola fuente, fallback seguro) ─────────
-  // Los 5 estados oficiales (§9) viven en assets/chispa-3d/; las 15 poses adicionales en poses/png/.
-  const CHISPA_ESTADOS=["saludando","pensando","animando","celebrando","descansando"];
-  function chispaSrc(estado){
-    const e=CHISPA_ESTADOS.includes(estado)?estado:"saludando";  // fallback seguro a saludando
-    return `assets/chispa-3d/chispa-3d-${e}.png`;
-  }
-  const CHISPA_POSES={
-    reposo:"01-reposo",brazosAbiertos:"02-brazos-abiertos",senalaDerecha:"03-senala-derecha",
-    senalaIzquierda:"04-senala-izquierda",pulgarArriba:"05-pulgar-arriba",escuchando:"06-escuchando",
-    leyendo:"07-leyendo",escribiendo:"08-escribiendo",estrella:"09-estrella",explicando:"10-explicando",
-    sorprendido:"11-sorprendido",caminando:"12-caminando",saltando:"13-saltando",estirando:"14-estirando",
-    parpadeando:"15-parpadeando"
-  };
-  function chispaPoseSrc(nombre){
-    const f=CHISPA_POSES[nombre]||CHISPA_POSES.reposo;   // fallback seguro a reposo
-    return `assets/chispa-3d/poses/png/chispa-3d-${f}.png`;
   }
   // Nombre de materia en caso título ("CIENCIAS NATURALES" → "Ciencias Naturales"): evita las
   // MAYÚSCULAS gritonas en la Home (spec §4 voz calmada / §3 evitar caps sostenidas).
@@ -438,7 +449,7 @@
     // tarea sin fecha no mostraba nada después de la materia y no había forma de saber por qué
     // estaba ahí.
     const cuando=n===null?"Sin fecha":capPrimera(fechaBonita(t.fecha));
-    row.innerHTML=`${homeMarcaMateria(materia,"h2SubjectMark")}<span class="h2TodayText"><b>${escapeHtml(t.descripcion||TIPO_LABEL[t.tipo]||"Tarea")}</b><small>${escapeHtml(materia)} · <span class="h2TodayWhen">${escapeHtml(cuando)}</span></small></span><button class="h2TaskCheck" type="button" aria-label="${t.hecha?"Marcar como pendiente":"Marcar como completada"}"><span class="h2TaskBox">${t.hecha?"✓":""}</span></button>`;
+    row.innerHTML=`${homeMarcaMateria(materia,"h2SubjectMark")}<span class="h2TodayText"><b>${escapeHtml(t.descripcion||TIPO_LABEL[t.tipo]||"Tarea")}</b><small>${escapeHtml(materia)} · <span class="h2TodayWhen${(vencida||n===0||n===1)?" is-urgente":""}">${escapeHtml(cuando)}</span></small></span><button class="h2TaskCheck" type="button" aria-label="${t.hecha?"Marcar como pendiente":"Marcar como completada"}"><span class="h2TaskBox">${t.hecha?homeIcono("check"):""}</span></button>`;
     row.querySelector(".h2TodayText").onclick=()=>row.classList.toggle("is-open");   // texto largo: tocar lo abre
     if(vencida) row.querySelector(".h2TodayText").appendChild(zonaVencida(t));
     row.querySelector(".h2TaskCheck").onclick=async()=>{
@@ -482,7 +493,7 @@
     // se volvía -6px si las fuentes de Google no cargaban y entraba la del sistema. Así hay
     // 26px de aire (19px sin las fuentes de marca). (El CSS ya NO usa text-transform:
     // capitalize, que capitalizaba todo y ponía "De Julio").
-    $("#fechaHoy").textContent=`${DIAS_ABR[d.getDay()]} · ${d.getDate()} ${MESES_ABR[d.getMonth()]}`;
+    $("#fechaHoy").textContent=`${capPrimera(DIAS_NOM[d.getDay()])} ${d.getDate()} de ${MESES[d.getMonth()]}`;
     pintarHomeEncabezado();
     pintarEnergiaIA();
     pintarHomeStats();
@@ -516,9 +527,9 @@
     const pct=Math.max(0, Math.min(100, Math.round((e.restante/e.limite)*100)));
     const nivel = pct<=0 ? "vacio" : pct<=20 ? "bajo" : pct<=50 ? "medio" : "alto";
     const estado = pct<=0 ? "agotada" : pct<=20 ? "poca" : pct<=50 ? "a mitad" : "con energía";
-    const msg = pct<=0 ? "Se agotó por hoy 🌙 ¡Mañana se recarga! Mientras, tienes las guías 📗 y lo ya practicado."
+    const msg = pct<=0 ? "Se agotó por hoy. Mañana se recarga; mientras, puedes usar las guías revisadas."
       : pct<=20 ? "Te queda poca energía de IA por hoy" : "Energía de IA para practicar hoy";
-    box.innerHTML=`<div class="enIn en-${nivel}"><div class="enIco">⚡</div>`+
+    box.innerHTML=`<div class="enIn en-${nivel}"><div class="enIco">${homeIcono("energia")}</div>`+
       `<div class="enBody"><div class="enTop"><span class="enTit">Tu energía de IA</span><span class="enState">${estado}</span></div>`+
       `<div class="enMeter"><i style="width:${pct}%"></i></div><p class="enMsg">${msg}</p></div></div>`;
     box.classList.remove("hidden");
@@ -537,7 +548,7 @@
     const anio=e.anio?`En ${escapeHtml(String(e.anio))}, `:"";
     // Chispa 2.0: tarjeta blanca + placa de ilustración. El emoji viene del DATO del día
     // (no es iconografía de UI), por eso se presenta dentro de una placa tintada.
-    box.innerHTML=`<div class="h3MoreCard"><div class="h3Efe"><span class="h3EfeArt">${escapeHtml(e.emoji||"✨")}</span><span class="h3EfeTx"><small>Un día como hoy</small><p>${anio}${escapeHtml(e.texto)}</p></span></div></div>`;
+    box.innerHTML=`<div class="h3MoreCard"><div class="h3Efe"><span class="h3EfeArt" aria-hidden="true">${homeIcono("chispa")}</span><span class="h3EfeTx"><small>Un día como hoy</small><p>${anio}${escapeHtml(e.texto)}</p></span></div></div>`;
     box.classList.remove("hidden");
     verSeccion(true);
   }
@@ -711,10 +722,10 @@
       materiaArte=m.materia.nombre;
     }
 
-    const arte=materiaArte
-      ? `<img class="h2MissionArt h2MissionArt--materia" src="assets/materias/${homeMateriaVisual(materiaArte).img}.png" alt="" aria-hidden="true">`
-      : `<img class="h2MissionArt" src="assets/hero/libro.png" alt="" aria-hidden="true">`;
+    const vArte = materiaArte ? homeMateriaVisual(materiaArte) : { key:"general", color:"var(--acc)" };
+    const arte=`<span class="h2MissionArt" style="--c:${vArte.color}" aria-hidden="true">${svgMateria(vArte.key)}</span>`;
     const card=document.createElement("article"); card.className="h2Mission";
+    card.style.setProperty("--subject", vArte.color);
     card.innerHTML=`<div class="h2MissionContent"><p class="h2MissionEyebrow">${escapeHtml(eyebrow)}</p><h2>${escapeHtml(titulo)}</h2><p>${escapeHtml(texto)}</p><button class="h2MissionAction" type="button">${escapeHtml(accionTexto)} ${homeIcono("flecha")}</button></div>${arte}`;
     card.querySelector(".h2MissionAction").onclick=accion;
     box.appendChild(card);
@@ -800,17 +811,16 @@
   }
 
   // ───────── tareas (pestaña Agenda) ─────────
-  // Íconos 3D del tipo (assets/agenda/tipo-*.webp). Reemplazan a los emojis provisionales, igual
-  // que pasó con los de materia. Fuente ÚNICA: si cambia el archivo, cambia en la fila de la
-  // Agenda, en el segmentado del formulario y en el resumen del Inicio, sin tocar nada más.
-  const TIPO_IMG={tarea:"tipo-tarea",trabajo:"tipo-trabajo",examen:"tipo-examen"};
+  // Íconos SVG de línea del tipo de entrega (fuente única).
+  const TIPO_ICO={
+    tarea:  '<path d="M14.8 5.2 18.8 9.2M4.5 19.5l4.4-.9 9.4-9.4a2 2 0 0 0 0-2.8l-1.2-1.2a2 2 0 0 0-2.8 0L5 14.6z"/>',
+    trabajo:'<path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/>',
+    examen: '<path d="M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M9 9h6M9 13h6M9 17h4"/>',
+  };
   const TIPO_LABEL={tarea:"Tarea",trabajo:"Trabajo",examen:"Examen"};
   function tipoIcono(tipo,clase){
-    return `<img class="${clase||"agTipoImg"}" src="assets/agenda/${TIPO_IMG[tipo]||TIPO_IMG.tarea}.webp" alt="" aria-hidden="true" />`;
+    return `<svg class="${clase||"agTipoImg"}" viewBox="0 0 24 24" aria-hidden="true">${TIPO_ICO[tipo]||TIPO_ICO.tarea}</svg>`;
   }
-  // Fila 2.0 (mismo lenguaje que "Hoy" del Inicio): placa tintada del color de la MATERIA con el
-  // emoji del tipo (provisional hasta los íconos 3D) · título Fredoka · "Materia · cuándo" ·
-  // check circular a la derecha. El cuándo urgente (venció/hoy/mañana) va en coral de marca.
   function filaTarea(t){
     const n=diasHasta(t.fecha);
     const vencida=!t.hecha && n!==null && n<0;
@@ -822,8 +832,8 @@
     div.innerHTML=`<span class="agTipo">${tipoIcono(t.tipo)}</span>`+
       `<span class="agTx"><b>${escapeHtml(t.descripcion||TIPO_LABEL[t.tipo]||"Tarea")}</b>`+
       `<small>${escapeHtml(materia)} · <i class="agCuando${(vencida||urgente)?" is-urgente":""}">${escapeHtml(cuando)}</i></small></span>`+
-      `<button class="h2TaskCheck" type="button" aria-label="${t.hecha?"Marcar como pendiente":"Marcar como hecha"}"><span class="h2TaskBox">${t.hecha?"✓":""}</span></button>`+
-      `<button class="agBorrar" type="button" aria-label="Borrar">×</button>`;
+      `<button class="h2TaskCheck" type="button" aria-label="${t.hecha?"Marcar como pendiente":"Marcar como hecha"}"><span class="h2TaskBox">${t.hecha?homeIcono("check"):""}</span></button>`+
+      `<button class="agBorrar" type="button" aria-label="Eliminar tarea">${homeIcono("papelera")}</button>`;
     div.querySelector(".agTx").onclick=()=>div.classList.toggle("is-open");   // texto largo: tocar lo abre
     if(vencida) div.querySelector(".agTx").appendChild(zonaVencida(t));
     div.querySelector(".h2TaskCheck").onclick=async()=>{
@@ -831,6 +841,7 @@
       try{ await apiAgenda({accion:"tarea_hecha", id:t.id, hecha:t.hecha}); }catch(_){}
     };
     div.querySelector(".agBorrar").onclick=async()=>{
+      if(!(await preguntar("¿Eliminar esta tarea?", t.descripcion||TIPO_LABEL[t.tipo]||"Tarea", "Eliminar", "Cancelar"))) return;
       TAREAS=TAREAS.filter(x=>x!==t); pintarTareas(); pintarEscritorio();
       try{ await apiAgenda({accion:"tarea_borrar", id:t.id}); }catch(_){}
     };
@@ -1094,7 +1105,7 @@
       const sel=getSel(), abierto=!panel.classList.contains("hidden");
       const vs = sel ? homeMateriaVisual(sel) : null;
       const etiqueta = sel
-        ? `<span class="selMatCur" style="--c:${vs.color}"><span class="selMatCurIco"><img src="assets/materias/${vs.img}.png" alt="" aria-hidden="true"></span>${escapeHtml(capMateria(limpiaNombreMateria(sel)))}</span>`
+        ? `<span class="selMatCur" style="--c:${vs.color}"><span class="selMatCurIco">${svgMateria(vs.key)}</span>${escapeHtml(capMateria(limpiaNombreMateria(sel)))}</span>`
         : `<span class="selMatPh">Elegir materia</span>`;
       toggle.innerHTML = etiqueta + `<span class="selMatCar" aria-hidden="true"></span>`;
       toggle.classList.toggle("abierto", abierto);
@@ -1106,7 +1117,7 @@
       const v=homeMateriaVisual(nombre);
       const b=document.createElement("button"); b.type="button"; b.className="selMatTile";
       b.style.setProperty("--c", v.color);
-      b.innerHTML=`<span class="selMatTileIco"><img src="assets/materias/${v.img}.png" alt="" aria-hidden="true"></span><span class="selMatTileNom">${escapeHtml(capMateria(limpiaNombreMateria(nombre)))}</span>`;
+      b.innerHTML=`<span class="selMatTileIco">${svgMateria(v.key)}</span><span class="selMatTileNom">${escapeHtml(capMateria(limpiaNombreMateria(nombre)))}</span>`;
       b.setAttribute("aria-pressed", String(getSel()===nombre));
       b.onclick=()=>{
         const nuevo = getSel()===nombre ? "" : nombre; setSel(nuevo);
@@ -1163,7 +1174,7 @@
 
     const suyas=document.createElement("div"); suyas.className="hoList";
     if(!dia.length){
-      suyas.innerHTML=`<p class="h2Empty">Aún no agregaste materias a este día. Elegilas abajo 👇</p>`;
+      suyas.innerHTML=`<p class="h2Empty">Aún no agregaste materias a este día. Elígelas abajo.</p>`;
     }else{
       dia.forEach((nombre,i)=>{
         const v=homeMateriaVisual(nombre);
@@ -1233,7 +1244,7 @@
       btn.textContent=txt;
       pintarHorarioSemana(); pintarEscritorio();
     }catch(e){
-      btn.textContent="No se pudo 😕 Reintenta";
+      btn.textContent="No se pudo · Reintenta";
       setTimeout(()=>{ btn.textContent=txt; }, 2500);
     }finally{ btn.disabled=false; }
   };
@@ -1357,11 +1368,9 @@
     div.innerHTML=`<span class="agNotaVal nb-${colorNota(val)}">${escapeHtml(String(val))}</span>`+
       `<span class="agTx"><b>${escapeHtml(t.descripcion||"Examen")}</b>`+
       `<small>${escapeHtml(materia)} · ${escapeHtml(fechaNota(t.fecha))}</small></span>`+
-      `<button class="agBorrar" type="button" aria-label="Borrar">×</button>`;
-    // Acá NO va la invitación a reforzar: metida entre los exámenes les quitaba vista (decisión
-    // del usuario 2026-07-16). El empuje a practicar vive en el boletín del Inicio; si algún día
-    // vuelve a la Agenda será como pieza propia, no como anuncio entre filas.
+      `<button class="agBorrar" type="button" aria-label="Eliminar nota">${homeIcono("papelera")}</button>`;
     div.querySelector(".agBorrar").onclick=async()=>{
+      if(!(await preguntar("¿Eliminar esta nota?", `${t.descripcion||"Examen"} (${val}/20)`, "Eliminar", "Cancelar"))) return;
       NOTAS=NOTAS.filter(x=>x!==t); pintarNotas(); pintarEscritorio();
       try{ await apiAgenda({accion:"nota_borrar", id:t.id}); }catch(_){}
     };
@@ -1414,7 +1423,7 @@
     // 1 · el promedio, protagonista
     const nNotas=NOTAS.length, nMat=proms.length;
     const top=document.createElement("div"); top.className=`nbTop nb-${colorNota(gen)}`;
-    top.innerHTML=`<span class="nbAvgMark"><img src="assets/agenda/notas-examenes.webp" alt="" aria-hidden="true" /></span>`+
+    top.innerHTML=`<span class="nbAvgMark" aria-hidden="true">${homeIcono("nota")}</span>`+
       `<span class="nbAvgTx"><b class="nbAvgNum">${escapeHtml(String(gen))}</b>`+
       `<span class="nbAvgLbl">Tu promedio<small>${nNotas} ${nNotas===1?"nota":"notas"} en ${nMat} ${nMat===1?"materia":"materias"}</small></span></span>`;
     card.appendChild(top);
@@ -1496,7 +1505,7 @@
   function pintarRefuerzoBanner(){
     const b=$("#refuerzoBanner"); if(!b) return;
     if(!REFUERZO){ b.classList.add("hidden"); b.innerHTML=""; return; }
-    b.innerHTML=`<p class="refTit">💪 Reforzando: ${escapeHtml(REFUERZO.desc)}</p>
+    b.innerHTML=`<p class="refTit">Reforzando: ${escapeHtml(REFUERZO.desc)}</p>
       <p class="refTxt">Si el tema no es este, vuelve atrás y elige el del examen. Si puedes, súbele fotos del examen corregido en "Tus apuntes": la práctica atacará justo lo que salió mal. Las fotos no se guardan.</p>`;
     b.classList.remove("hidden");
   }
@@ -1545,7 +1554,7 @@
       const r = await fetch(API_MOODLE,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ token: tokenPendiente })});
       const d = await r.json();
       if(d.error) throw new Error(d.error);
-      if(d.pendiente){ btn.textContent="Todavía no 😅 Prueba en un rato"; setTimeout(()=>{btn.textContent=txt;btn.disabled=false;},2600); return; }
+      if(d.pendiente){ btn.textContent="Todavía no · Prueba en un rato"; setTimeout(()=>{btn.textContent=txt;btn.disabled=false;},2600); return; }
       SESION = { id:(d.usuario&&d.usuario.id!=null)?d.usuario.id:("u_"+(nombrePendiente||"x").toLowerCase()),
         nombre:(d.usuario&&d.usuario.nombre)||nombrePendiente, token:d.token, materias:d.materias||[],
         racha:(d.usuario&&d.usuario.racha)||0, fetched:Date.now(), sesion:d.sesion||null };
@@ -1571,10 +1580,10 @@
     if(!SESION) return;
     $("#familiaModal").classList.remove("hidden"); document.body.classList.add("modalAbierto");
     $("#famBody").innerHTML =
-      `<p class="famEyebrow">👨‍👩‍👧 Para tu familia</p>
+      `<p class="famEyebrow">Para tu familia</p>
        <h2 class="famTit">Dar acceso a un adulto</h2>
        <p class="famTxt">Crea un enlace para que tu mamá o papá vea lo que haces en Chispa: prácticas, quiz, exámenes, notas y agenda. <b>Solo pueden mirar</b>, no cambian nada.</p>
-       <button class="go" id="btnCrearInvite">Crear enlace de invitación</button>
+       <button class="go" id="btnCrearInvite" type="button">Crear enlace de invitación</button>
        <div id="famInviteBox"></div>
        <div id="famVinculos"></div>`;
     $("#btnCrearInvite").onclick = crearInvite;
@@ -1606,7 +1615,7 @@
         ${img?`<img class="famQR" src="${img}" alt="Código QR" />`:""}
         <div class="famCode" id="famCode">${escapeHtml(code)}</div>
         <p class="famHint">Que abra <b>${escapeHtml(donde)}</b> y escriba el código, o que escanee el QR.</p>
-        <div class="famBtns"><button class="otros" id="btnCompartir" type="button">📤 Compartir</button><button class="otros" id="btnCopiar" type="button">📋 Copiar código</button></div>
+        <div class="famBtns"><button class="otros" id="btnCompartir" type="button">${homeIcono("compartir")} Compartir</button><button class="otros" id="btnCopiar" type="button">${homeIcono("copiar")} Copiar código</button></div>
         <p class="famHint" id="famCopyMsg" hidden></p>
         <p class="famHint">Vale 24 horas y sirve en más de un teléfono (mamá, papá, o el ícono de inicio del iPhone).</p>
       </div>`;
@@ -1657,7 +1666,7 @@
       // con varios "Adulto" iguales no se sabía cuál quitar: se agrega desde cuándo y cuándo miró
       const f=(iso)=>{ if(!iso) return ""; const n=-diasHasta(String(iso).slice(0,10)); return n===0?"hoy":n===1?"ayer":fechaNota(String(iso).slice(0,10)).toLowerCase(); };
       box.innerHTML=`<p class="famMini" style="margin-top:18px">Adultos con acceso</p>` + activos.map(v=>
-        `<div class="famVin"><span class="famVinNom">👤 ${escapeHtml(v.alias||"Adulto")}<small>desde ${escapeHtml(f(v.creado))}${v.ultimo_acceso?` · miró ${escapeHtml(f(v.ultimo_acceso))}`:""}</small></span><button class="famQuitar" data-id="${v.id}" type="button">Quitar</button></div>`).join("");
+        `<div class="famVin"><span class="famVinNom">${escapeHtml(v.alias||"Adulto")}<small>desde ${escapeHtml(f(v.creado))}${v.ultimo_acceso?` · miró ${escapeHtml(f(v.ultimo_acceso))}`:""}</small></span><button class="famQuitar" data-id="${v.id}" type="button">Quitar</button></div>`).join("");
       box.querySelectorAll(".famQuitar").forEach(b=>b.onclick=()=>revocarVinculo(+b.dataset.id, b));
     }catch(e){ box.innerHTML=""; }
   }
@@ -1673,14 +1682,13 @@
   $("#btnCerrarFamilia").onclick = cerrarFamilia;
   $("#familiaModal").onclick = (e)=>{ if(e.target===$("#familiaModal")) cerrarFamilia(); };
 
-  $("#btnSalir").onclick = ()=>{
+  $("#btnSalirHome").onclick = ()=>{
     store.del("sesion"); SESION=null;
     materiaSel=null; temaSel=null; $("#results").innerHTML="";
     MIS_ERRORES=[]; PROGRESO=new Map();
     $("#user").value=""; $("#loginMsg").innerHTML="";
     verLanding();
   };
-  $("#btnSalirHome").onclick=()=>$("#btnSalir").click();
 
   // sesión vencida (token expirado): cerrar y volver al login con aviso amable
   function sesionVencida(mensaje){
@@ -1896,7 +1904,7 @@
   }
   function renderErrores(){
     const cont=$("#erroresList"); cont.innerHTML="";
-    if(!MIS_ERRORES.length){ cont.appendChild(vacio("¡No tienes errores para repasar! 🎉")); return; }
+    if(!MIS_ERRORES.length){ cont.appendChild(vacio("No tienes errores para repasar.")); return; }
     MIS_ERRORES.forEach(e=>cont.appendChild(tarjetaRepaso(e, (card)=>resolverError(e, card))));
   }
   // el repaso al final del quiz no conoce el id del error: lo busca por la pregunta (ya guardado)
@@ -1912,7 +1920,7 @@
     try{ await fetch(API_ERRORES,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accion:"resolver",usuario_id:SESION.id,id:e.id})}); }catch(_){}
     MIS_ERRORES=MIS_ERRORES.filter(x=>x.id!==e.id); card.remove();
     if(!MIS_ERRORES.length){
-      $("#erroresList").innerHTML=""; $("#erroresList").appendChild(vacio("¡Repasaste todos tus errores! 🎉"));
+      $("#erroresList").innerHTML=""; $("#erroresList").appendChild(vacio("Repasaste todos tus errores."));
       $("#erroresWrap").classList.add("hidden");
     }else actualizarErrSub();
   }
@@ -2144,7 +2152,7 @@
       if(e.tipo==="progreso") estado = `<small>${textoProgreso(e.p)}</small><span class="m2CardBar"><i style="width:${e.p.pct}%"></i></span>`;
       else if(e.tipo==="completada") estado = `<small class="m2Done">${M2_CHECK}Materia completada</small>`;
       else estado = "";   // "Lista para empezar" se repetía en 13 de 14 tarjetas: no decía nada
-      b.innerHTML=`${esquina}<span class="m2CardIcon"><img src="assets/materias/${vis.img}.png" alt="" aria-hidden="true"></span>`
+      b.innerHTML=`${esquina}<span class="m2CardIcon" style="--c:${vis.color}">${svgMateria(vis.key)}</span>`
         + `<b>${escapeHtml(capMateria(limpiaNombreMateria(m.nombre)))}</b>${estado}`;
       b.onclick=()=>abrirMateria(m);
       g.appendChild(b);
@@ -2330,13 +2338,13 @@
       ? { modo:"quiz", motivo:`Hazlo con ${MIN_PREG_DOMINIO} o más preguntas para dominarlo`, minCant:MIN_PREG_DOMINIO }
       : { modo:"quiz", motivo:"Repite y sube tu nota", minCant:MIN_PREG_DOMINIO };
     if(!p.modos.has("examen"))     return { modo:"examen",  motivo:"¡Listo para el examen!" };
-    return { modo:"examen", motivo:"Tema dominado ⭐" };
+    return { modo:"examen", motivo:"Tema dominado" };
   }
   // una fila del panel de actividades (Paso 2). Compartida por aula y Cumbre (cambia el onSel).
   function mkModoRow(mo, sel, onSel){
     const b=document.createElement("button"); b.type="button";
     b.className="modo"; b.dataset.modo=mo.id; b.setAttribute("aria-pressed", String(!!sel));
-    b.innerHTML=`<img class="pmIco" src="assets/tema/${mo.img}.webp" alt="" width="52" height="52" loading="lazy" />`+
+    b.innerHTML=`${modoIcono(mo.id, "pmIco")}`+
       `<span class="pmTxt"><span class="pmNom">${escapeHtml(mo.nombre)}</span><span class="pmDesc">${escapeHtml(mo.desc)}</span></span>`+
       `<span class="pmMark" aria-hidden="true">${sel?ICON_CHECK_SOLID:CHEV}</span>`;
     b.onclick=()=>onSel(mo.id);
@@ -2669,7 +2677,7 @@
     const flecha=`<svg class="wizArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`;
     if(mo){
       const cta=mo.cta || "Seguir";
-      c.innerHTML=`<div class="sigHead"><img class="sigIco" src="assets/tema/${mo.img}.webp" alt="" aria-hidden="true">`+
+      c.innerHTML=`<div class="sigHead">${modoIcono(mo.id, "sigIco")}`+
         `<span class="sigTx"><span class="sigEyebrow">Siguiente paso</span><b>${escapeHtml(mo.nombre)}</b>`+
         `<small>${escapeHtml(s.motivo||mo.desc)}</small></span></div>`+
         // misma elección de cantidad que en "Personaliza tu actividad" (sin esto el paso salía
@@ -2698,8 +2706,9 @@
     res.appendChild(c);
   }
   function renderFooter(res){
+    const nom=(SESION.nombre||"").split(" ")[0]||"";
     const f=document.createElement("p"); f.className="footer";
-    f.innerHTML=`<img class="footerChispa" src="${chispaPoseSrc('pulgarArriba')}" alt="" aria-hidden="true"><span>¡Tú puedes, ${escapeHtml((SESION.nombre||"").split(" ")[0]||"")}!</span>`;
+    f.innerHTML=`<span>${nom ? `Sigue así, ${escapeHtml(nom)}.` : "Buen trabajo."}</span>`;
     res.appendChild(f);
   }
 
@@ -2923,8 +2932,7 @@
 
   function renderResumen(res, d){
     const c=document.createElement("div"); c.className="sumCard";
-    // Chispa "leyendo" acompaña el resumen (compañera de estudio; presencia única en esta vista).
-    let html=`<div class="sumHead"><img class="sumChispa" src="${chispaPoseSrc('leyendo')}" alt="" aria-hidden="true"><span class="tag">Resumen</span></div>`;
+    let html=`<div class="sumHead"><span class="tag">Resumen</span></div>`;
     if(d.titulo) html+=`<h2>${escapeHtml(d.titulo)}</h2>`;
     if(d.intro)  html+=`<p class="sumIntro">${escapeHtml(d.intro)}</p>`;
     const secciones = Array.isArray(d.secciones) ? d.secciones : [];
@@ -3080,9 +3088,8 @@
     const c=document.createElement("div"); c.className="card quizFin";
     c.style.animationDelay="0.05s";
     const nf=(estado.fallidas||[]).length;
-    c.innerHTML=`<img class="chispaFin" src="${chispaSrc(emo)}" alt="" aria-hidden="true">
-      <span class="tag">¡Terminaste!</span>
-      <p class="q">Nota: ${nota}/20 · acertaste ${estado.ok} de ${estado.total}</p>
+    c.innerHTML=`<div class="quizFinTop"><span class="quizFinIco${pct>=0.7?" ok":""}" aria-hidden="true">${homeIcono(pct>=0.7?"trofeo":"chispa")}</span><span class="tag">Resultado</span></div>
+      <p class="q quizFinNota">${nota}<small>/20</small> <span>· ${estado.ok} de ${estado.total} correctas</span></p>
       <div class="sumKey"><b>${escapeHtml(msg)}</b></div>
       ${nf?`<button class="go quizRepasar" type="button">${nf===1?"Repasar la que fallé":`Repasar las ${nf} que fallé`}</button>`:""}`;
     // al terminar, la nota va ARRIBA (las preguntas quedan debajo para revisarlas)
@@ -3115,7 +3122,7 @@
   function vacio(t){ const d=document.createElement("div"); d.className="empty"; d.textContent=t; return d; }
   function vistaCargando(tema, mo, conFotos){
     const extra = conFotos ? " y leyendo tus apuntes" : "";
-    return `<div class="loading"><img class="chispaThinking" src="${chispaSrc('pensando')}" alt="" aria-hidden="true">
+    return `<div class="loading"><span class="loadSpin" aria-hidden="true"></span>
       <div>${escapeHtml(mo.carga)} de <b>${escapeHtml(capFrase(tema))}</b>${extra}…</div>
       <div class="dots"><span></span><span></span><span></span></div></div>
       ${[0,1,2].map(()=>`<div class="skel"><div class="bar s"></div><div class="bar m"></div><div class="bar l"></div></div>`).join("")}`;
@@ -3174,11 +3181,11 @@
   // tras un 429 (límite por minuto), bloquea el botón con cuenta regresiva para no empeorar el límite
   function enfriar(btn, segs){
     const txt = (MODOS.find(m=>m.id===modoSel)||MODOS[0]).verbo;
-    let s = segs; btn.disabled=true; btn.textContent=`⏳ Espera ${s}s…`;
+    let s = segs; btn.disabled=true; btn.textContent=`Espera ${s}s…`;
     const id=setInterval(()=>{
       s--;
       if(s<=0){ clearInterval(id); btn.textContent=txt; btn.disabled = !temaActual(); }
-      else btn.textContent=`⏳ Espera ${s}s…`;
+      else btn.textContent=`Espera ${s}s…`;
     },1000);
   }
   // botón para regenerar SIN caché — variedad bajo demanda (retos/examen/quiz)
@@ -3256,22 +3263,7 @@
   // con las del aula, que ya vienen así). Solo display — el matching usa norm().
   function limpiaNombreMateria(s){ return (String(s||"").replace(/\s*\b[1-6]\s*[GA]\b\s*$/i,"").trim() || String(s||"")).toUpperCase(); }
 
-  function iconMateria(nombre){
-    const n=(nombre||"").toLowerCase();
-    const map=[["pensar","🧠"],["lógic","🧠"],["logic","🧠"],["matemát","🔢"],["matemat","🔢"],["lenguaje","📖"],["castellano","📖"],
-      ["lengua","📖"],["inglés","🔤"],["ingles","🔤"],["natural","🔬"],["social","🌎"],["cienc","🔬"],
-      ["educación f","⚽"],["educacion f","⚽"],["físic","🧲"],["fisic","🧲"],["químic","⚗️"],["quimic","⚗️"],
-      ["biolog","🌱"],["geograf","🗺️"],["historia","🗺️"],["metodolog","🔍"],["orientac","🧭"],
-      ["electrón","⚡"],["electron","⚡"],["puente","🌉"],
-      ["estétic","🎨"],["estetic","🎨"],["arte","🎨"],["músic","🎵"],["music","🎵"],["religi","✝️"],
-      ["informát","💻"],["informat","💻"],["robót","🤖"],["robot","🤖"],["emocional","💗"],
-      ["lideraz","🎤"],["comunic","🎤"],["olimpiad","🏅"],
-      ["caligraf","✍️"],["lectura","📚"],["escritura","✏️"],["dibujo","🖍️"],["valores","💛"]];
-    for(const [k,e] of map){ if(n.includes(k)) return e; }
-    return "📘";
-  }
   function colorMateria(nombre){
-    // Chispa 2.0: una sola fuente de verdad para el color de materia (§8 de la spec).
     return homeMateriaVisual(nombre).color;
   }
   // Color por perfil (según el nombre) para que las cuentas se distingan.
@@ -3350,7 +3342,7 @@
     const rowA=document.createElement("div"); rowA.className="labUserRow";
     const lblA=document.createElement("span"); lblA.className="labUserK"; lblA.textContent="Acceso";
     const btnA=document.createElement("button"); btnA.className="labToggle"+(u.autorizado?" si":" no");
-    btnA.textContent=u.autorizado?"✅ Habilitado":"⬜ En revisión";
+    btnA.textContent=u.autorizado?"Habilitado":"En revisión";
     btnA.onclick=()=>labSetUsuario(u,{autorizado:!u.autorizado},card);
     rowA.appendChild(lblA); rowA.appendChild(btnA); card.appendChild(rowA);
 
