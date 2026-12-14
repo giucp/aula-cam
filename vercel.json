@@ -8,6 +8,9 @@
     },
     "api/familia.js": {
       "maxDuration": 60
+    },
+    "api/rutina.js": {
+      "maxDuration": 60
     }
   },
   "redirects": [

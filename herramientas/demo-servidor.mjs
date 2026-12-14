@@ -43,7 +43,11 @@ http.createServer(async (req, res) => {
     const cuerpo = [];
     for await (const c of req) cuerpo.push(c);
     let b = {}; try { b = JSON.parse(Buffer.concat(cuerpo).toString() || "{}"); } catch (e) {}
-    const d = b.accion === "canjear" ? { ok: true, token: "demo", nino: { nombre: "Martina Bambini", grado: "5to grado" } } : panelDemo();
+    if (typeof globalThis.__demoRutinaActiva !== "boolean") globalThis.__demoRutinaActiva = true;
+    let d;
+    if (b.accion === "canjear") d = { ok: true, token: "demo", nino: { nombre: "Martina Bambini", grado: "5to grado" } };
+    else if (b.accion === "rutina_switch") { globalThis.__demoRutinaActiva = !!b.activa; d = { ok: true, activa: globalThis.__demoRutinaActiva }; }
+    else { d = panelDemo(); if (d.rutina) d.rutina.activa = globalThis.__demoRutinaActiva; }
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
     return res.end(JSON.stringify(d));
   }

@@ -186,12 +186,15 @@
             </summary>
             <div class="h3AccountPopover">
               <div id="familiaWrap"><button class="h2QuietAction" id="btnFamilia" type="button">Dar acceso a un adulto</button></div>
+              <button class="h2QuietAction" id="btnRutina" type="button">Modo rutina: Apagado</button>
               <button class="h2QuietAction" id="btnAvisos" type="button">Avisos por la tarde</button>
               <button class="h2QuietAction" id="btnTema" type="button">Tema: Automático</button>
               <button class="h2QuietAction h2QuietAction--danger" id="btnSalirHome" type="button">Salir</button>
             </div>
           </details>
         </div>
+        <!-- rutina diaria (modo días libres / vacaciones, controlado por switch) -->
+        <section id="rutinaWrap" class="rtWrap hidden" aria-label="Tu día"></section>
         <!-- misión principal: examen, tarea, horario o progreso real disponible -->
         <div id="examenBanner" class="h2MissionWrap"></div>
       </header>
@@ -501,6 +504,16 @@
     </div>
   </div>
 
+  <!-- Modal Rutina diaria -->
+  <div id="rutinaModal" class="hidden famOverlay" role="dialog" aria-modal="true" aria-labelledby="rtModalTit">
+    <div class="famSheet rtSheet">
+      <button class="famClose" id="btnCerrarRutina" type="button" aria-label="Cerrar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+      <div id="rutinaModalBody"></div>
+    </div>
+  </div>
+
 </div>
 
 <script>
@@ -604,6 +617,58 @@
     }
     if(AULA_OFF && u.indexOf("/api/agenda")>-1 && !window.__agendaPidioFirma){ window.__agendaPidioFirma=true; return Promise.resolve(new Response(JSON.stringify({code:"sesion"}),{status:401,headers:{"Content-Type":"application/json"}})); }
     if(u.indexOf("/api/agenda")>-1) return json(FA);
+    if(u.indexOf("/api/rutina")>-1){
+      if(!window.__DEMO_RUTINA){
+        var _hoy=dd(0), _dow=(HOY.getDay()+6)%7, _sem=[];
+        for(var _i=0;_i<7;_i++){
+          var _f=dd(_i-_dow);
+          _sem.push({fecha:_f, hechos:_i<_dow?(_i%3===1?4:3):(_i===_dow?1:0), bloques:_i===_dow?["movimiento"]:[], esHoy:_i===_dow});
+        }
+        window.__DEMO_RUTINA={
+          ok:true, activa:!/[?&]rutina=0/.test(location.search), hoy:_hoy, metaDias:5,
+          diasCumplidos:_sem.filter(function(x){return x.hechos>=3;}).length, semana:_sem,
+          libro:{id:1,titulo:"El Principito",autor:"Antoine de Saint-Exupéry",total_paginas:96,pagina_actual:24,tiene_pdf:true,activo:true},
+          libros:[{id:1,titulo:"El Principito",autor:"Antoine de Saint-Exupéry",total_paginas:96,pagina_actual:24,tiene_pdf:true,activo:true}],
+          registrosHoy:{ movimiento:{id:10,fecha:_hoy,bloque:"movimiento",duracion_min:20,datos:{actividad:"Bailar",energia:"genial",resumen:"Coreografía de 20 minutos y estiramiento"}} },
+          tarjetasHoy:[
+            {id:"p1",cat:"Escritura",titulo:"Final alternativo",prompt:"Piensa en una película, serie o cuento que te guste y escribe en 4 o 5 líneas un final distinto."},
+            {id:"p2",cat:"Dibujo",titulo:"Dibuja sin mirar el papel",prompt:"Elige un objeto cerca de ti y dibújalo mirando solo el objeto (sin bajar la vista al papel). Luego ponle un título divertido."},
+            {id:"p3",cat:"Curiosidad",titulo:"Tres cosas que no sabías",prompt:"Elige un animal o país que te llame la atención, investiga 3 datos curiosos y anota el que más te sorprendió."}
+          ],
+          sugerenciasOrden:["Ordenar mi escritorio o mesa","Arreglar mi cuarto y tender la cama","Organizar ropa, zapatos o libros","Ayudar a preparar o recoger una comida","Regar una planta o atender a la mascota"]
+        };
+      }
+      var DR=window.__DEMO_RUTINA;
+      if(b.accion==="estado") return json(JSON.parse(JSON.stringify(DR)));
+      if(b.accion==="switch"){ DR.activa=!!b.activa; return json({ok:true,activa:DR.activa}); }
+      if(b.accion==="libro_guardar"){
+        DR.libro={id:2,titulo:b.titulo,autor:b.autor||null,total_paginas:b.total_paginas?+b.total_paginas:null,pagina_actual:+(b.pagina_actual||0),tiene_pdf:false,activo:true};
+        return json({ok:true,libro:DR.libro});
+      }
+      if(b.accion==="completar"){
+        var _reg={id:Date.now(),fecha:DR.hoy,bloque:b.bloque,duracion_min:b.duracion_min||15,datos:b.datos||{}};
+        DR.registrosHoy[b.bloque]=_reg;
+        if(b.bloque==="lectura"&&b.datos&&b.datos.pag_hasta&&DR.libro) DR.libro.pagina_actual=+b.datos.pag_hasta;
+        return json({ok:true,registro:_reg});
+      }
+      if(b.accion==="desmarcar"){ delete DR.registrosHoy[b.bloque]; return json({ok:true}); }
+      if(b.accion==="lectura_preguntar"){
+        return json({
+          ok:true, fuente:DR.libro&&DR.libro.tiene_pdf?"pdf":(b.fotos&&b.fotos.length?"foto":"libre"),
+          saludo:"Qué buen tramo leíste hoy (págs. "+(b.pag_desde||1)+"–"+(b.pag_hasta||10)+").",
+          concreta:"¿Qué fue lo que más llamó la atención del protagonista en estas páginas?",
+          abierta:"Si hubieras estado ahí en ese momento, ¿qué decisión habrías tomado tú?"
+        });
+      }
+      if(b.accion==="lectura_responder"){
+        var _fb="Muy buena observación sobre lo que pasó en este tramo. Además tu respuesta personal muestra que conectaste con la historia.";
+        var _rLec={id:Date.now(),fecha:DR.hoy,bloque:"lectura",duracion_min:b.duracion_min||15,datos:{libro_id:b.libro_id,titulo:b.titulo,pag_desde:b.pag_desde,pag_hasta:b.pag_hasta,fuente:b.fuente||"pdf",preguntas:b.preguntas,respuestas:b.respuestas,acierto_concreta:"bien",feedback:_fb}};
+        DR.registrosHoy.lectura=_rLec;
+        if(b.pag_hasta&&DR.libro) DR.libro.pagina_actual=+b.pag_hasta;
+        return json({ok:true,acierto_concreta:"bien",feedback:_fb,registro:_rLec});
+      }
+      return json({ok:true});
+    }
     if(u.indexOf("/api/actividad")>-1){
       // ?mision=1: una misión de la familia (MEJORAS 20)
       if(b.accion==="mision_get") return json({ok:true, mision:/[?&]mision=1/.test(location.search)?{id:1,de:"Mamá",materia:"MATEMÁTICA 6G",tema:"porcentajes",modo:"quiz",nota:"El viernes es la prueba"}:null});

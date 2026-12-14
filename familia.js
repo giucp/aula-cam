@@ -21,7 +21,7 @@ const KEY_NINOS = "familia_ninos";        // [{token, nombre, grado}]
 const KEY_ACTIVO = "familia_activo";      // índice del hijo que se está viendo
 const KEY_TOKEN_VIEJO = "familia_ptoken"; // migración desde la versión de 1 solo hijo
 const KEY_PERIODO = "familia_periodo";    // "7" | "30" | "anio"
-const FAMILIA_V = "v22";                   // versión visible (footer y errores) para saber qué código corre
+const FAMILIA_V = "v23";                   // versión visible (footer y errores) para saber qué código corre
 const app = document.getElementById("app");
 const PANEL_CACHE = {};                   // token -> data del panel (en memoria, esta sesión)
 let PANEL_ACTUAL = null;                  // { d, ninos, i, staleTs, detalle } para re-pintar al cambiar filtros
@@ -476,7 +476,7 @@ function render(d, ninos, i, staleTs, detalle) {
   if (tab === "materias") cuerpo = cols([seccionMaterias(A), seccionErrores(d.errores || [])], [seccionQuiz(A), seccionReportes(d.reportes || [])]);
   else if (tab === "actividad") cuerpo = cols([seccionHistorial(A)], [seccionUso(A, d)]);
   else if (tab === "agenda") cuerpo = cols([seccionTareas(d), seccionHorario(d)], [seccionNotas(d)]);
-  else cuerpo = seccionLectura(A, prev, nombre) + seccionKpis(A, prev, d) + cols([seccionAtencion(A, alertas), seccionGrafico(A)], [seccionMision(d, nombre), seccionProximo(d)]);
+  else cuerpo = seccionLectura(A, prev, nombre) + seccionKpis(A, prev, d) + cols([seccionAtencion(A, alertas), seccionGrafico(A)], [seccionRutinaFamilia(d, nombre), seccionMision(d, nombre), seccionProximo(d)]);
 
   app.innerHTML = [
     barraSuperior(ninos, i),
@@ -618,7 +618,11 @@ function alertasDe(A, d) {
   if (A.rapidas.length) items.push({ cls: "med", ic: "reloj", tit: `Vio respuestas muy rápido ${A.rapidas.length} ${A.rapidas.length === 1 ? "vez" : "veces"}`, sub: "Abrió todas las respuestas de una práctica o simulacro en menos de 20 segundos por ejercicio: puede estar mirando sin resolver." });
   const ult = [...(d.actividad || []), ...(d.estudio || [])].reduce((m, x) => (!m || x.creado > m ? x.creado : m), null);
   const sinEst = ult ? diasEntre(claveDia(ult), hoyYMD()) : null;
-  if (sinEst != null && sinEst >= 3) items.push({ cls: sinEst >= 7 ? "bad" : "med", ic: "reloj", tit: `Lleva ${sinEst} días sin estudiar en Chispa`, sub: `Última actividad: ${haceTxt(ult)}` });
+  const rutAct = !!(d.rutina && d.rutina.activa);
+  const ultRut = ((d.rutina && d.rutina.registros) || []).reduce((m, x) => (!m || x.fecha > m ? x.fecha : m), null);
+  const sinRut = ultRut ? diasEntre(ultRut, hoyYMD()) : null;
+  if (!rutAct && sinEst != null && sinEst >= 3) items.push({ cls: sinEst >= 7 ? "bad" : "med", ic: "reloj", tit: `Lleva ${sinEst} días sin estudiar en Chispa`, sub: `Última actividad: ${haceTxt(ult)}` });
+  else if (rutAct && sinRut != null && sinRut >= 3) items.push({ cls: "med", ic: "reloj", tit: `Lleva ${sinRut} días sin registrar su rutina`, sub: `Último registro: ${fechaCorta(ultRut)}` });
   (d.notas || []).filter((n) => Number(n.nota) < 14 && diasHasta(n.fecha) != null && diasHasta(n.fecha) >= -21)
     .forEach((n) => items.push({ cls: "med", ic: "libro", tit: `Nota baja: ${String(n.nota).replace(/\.0$/, "")}/20 en ${limpiaMateria(n.materia)}`, sub: `${n.descripcion || "Examen"} · ${fechaCorta(n.fecha)}` }));
   return items;
@@ -688,6 +692,80 @@ function seccionGrafico(A) {
     mejor && activos.length > 1 ? `<span>Mejor ${semanal ? "semana" : "día"}: <b>${esc(mejor.tip)}</b></span>` : "",
   ].filter(Boolean).join("");
   return card("sGrafico", usarTiempo ? `Minutos de estudio por ${semanal ? "semana" : "día"}` : `Actividades por ${semanal ? "semana" : "día"}`, svg + `<div class="leyenda">${ley}</div>`);
+}
+
+// ── Rutina diaria (modo días libres / vacaciones) ──
+const RT_NOM = { lectura: "Lectura", movimiento: "Movimiento", creacion: "Mente y creación", orden: "Aporte y orden" };
+function seccionRutinaFamilia(d, nombre) {
+  const rut = d.rutina || { activa: false, registros: [], libro: null };
+  const regs = Array.isArray(rut.registros) ? rut.registros : [];
+  const hoy = hoyYMD();
+  const regsHoy = {};
+  regs.filter((r) => String(r.fecha || "").slice(0, 10) === hoy).forEach((r) => { regsHoy[r.bloque] = r; });
+  const hechosHoy = Object.keys(regsHoy).length;
+  const hace7 = sumarDias(hoy, -6);
+  const regs7 = regs.filter((r) => String(r.fecha || "").slice(0, 10) >= hace7);
+  const porDia7 = {};
+  regs7.forEach((r) => { const f = String(r.fecha || "").slice(0, 10); (porDia7[f] = porDia7[f] || new Set()).add(r.bloque); });
+  const diasConRutina = Object.keys(porDia7).length;
+  const minMov7 = regs7.filter((r) => r.bloque === "movimiento").reduce((s, r) => s + (Number(r.duracion_min) || 0), 0);
+  const nom = primerNombre(nombre).split(" ")[0];
+
+  const sw = `<div class="rtBar">
+    <div class="rtBarTx"><b>${rut.activa ? "Activo en su app" : "Apagado (modo clases)"}</b>
+    <small>${rut.activa ? "Ve sus 4 bloques diarios al abrir Chispa." : "Enciéndelo en vacaciones o fines de semana largos."}</small></div>
+    <button type="button" class="rtSw${rut.activa ? " on" : ""}" id="btnRutinaSw" data-activa="${rut.activa ? "1" : "0"}">${rut.activa ? "Apagar" : "Activar"}</button>
+  </div>`;
+
+  if (!rut.activa && !regs7.length) {
+    return card("sRutina", `Rutina diaria · ${nom}`, sw);
+  }
+
+  const resumenBloque = (k, r) => {
+    if (!r) return "Pendiente";
+    const dt = r.datos || {};
+    if (k === "lectura") return `${dt.titulo || "Libro"}${dt.pag_desde && dt.pag_hasta ? ` · págs. ${dt.pag_desde}–${dt.pag_hasta}` : ""}`;
+    if (k === "movimiento") return `${dt.actividad || "Actividad"}${r.duracion_min ? ` · ${r.duracion_min} min` : ""}${dt.resumen ? ` — ${dt.resumen}` : ""}`;
+    if (k === "creacion") return `${dt.titulo || "Reto"}${dt.resultado ? `: ${dt.resultado}` : ""}`;
+    return dt.tarea || "Completado";
+  };
+
+  const grid = `<div class="rtGridF">${["lectura", "movimiento", "creacion", "orden"].map((k) => {
+    const r = regsHoy[k];
+    return `<div class="rtTileF${r ? " ok" : ""}"><b><span>${RT_NOM[k]}</span>${r ? ico("ok") : ""}</b><small>${esc(resumenBloque(k, r))}</small></div>`;
+  }).join("")}</div>`;
+
+  const libroTxt = rut.libro ? `Libro actual: <b>${esc(rut.libro.titulo)}</b> (pág. ${rut.libro.pagina_actual || 0}${rut.libro.total_paginas ? ` de ${rut.libro.total_paginas}` : ""})` : "";
+  const stats = `<p class="ayuda" style="margin:0 0 8px">Últimos 7 días: <b>${plural(diasConRutina, "día")}</b> con rutina${minMov7 ? ` · <b>${minMov7} min</b> de movimiento` : ""}${libroTxt ? ` · ${libroTxt}` : ""}.</p>`;
+
+  const lecReciente = regs.find((r) => r.bloque === "lectura" && r.datos && (r.datos.preguntas || r.datos.feedback));
+  let detalleLec = "";
+  if (lecReciente) {
+    const dt = lecReciente.datos || {};
+    detalleLec = `<details class="plieg"><summary>${ico("flecha", "chev")} Última lectura (${esc(tituloDia(String(lecReciente.fecha).slice(0, 10)))})</summary>
+      <div class="rtDet">
+        <b>${esc(dt.titulo || "Libro")} · págs. ${esc(dt.pag_desde || "?")}–${esc(dt.pag_hasta || "?")}</b>
+        ${dt.preguntas && dt.preguntas.concreta ? `<p><b>Pregunta:</b> ${esc(dt.preguntas.concreta)}<br><b>Respondió:</b> ${esc((dt.respuestas && dt.respuestas.concreta) || "—")}</p>` : ""}
+        ${dt.preguntas && dt.preguntas.abierta ? `<p><b>Opinión:</b> ${esc(dt.preguntas.abierta)}<br><b>Respondió:</b> ${esc((dt.respuestas && dt.respuestas.abierta) || "—")}</p>` : ""}
+        ${dt.feedback ? `<p><b>Chispa:</b> ${esc(dt.feedback)}</p>` : ""}
+      </div>
+    </details>`;
+  }
+
+  return card("sRutina", `Rutina diaria · ${nom}`, sw + stats + grid + detalleLec, rut.activa ? `${hechosHoy}/4 hoy` : "");
+}
+async function alternarRutinaFamilia(btn) {
+  const nino = getNinos()[getActivo()]; if (!nino) return;
+  const nuevo = btn.dataset.activa !== "1";
+  btn.disabled = true; btn.textContent = "Guardando…";
+  const { d } = await apiUna({ accion: "rutina_switch", ptoken: nino.token, activa: nuevo });
+  if (d && d.ok) {
+    aviso(nuevo ? "Modo rutina activado para hoy." : "Modo rutina apagado.");
+    cargarYrender(true);
+  } else {
+    aviso((d && d.error) || "No se pudo cambiar el modo rutina.");
+    btn.disabled = false; btn.textContent = nuevo ? "Activar" : "Apagar";
+  }
 }
 
 // ── Misión para hoy (MEJORAS 20, 2026-11-12) ──
@@ -983,7 +1061,7 @@ function seccionHorario(d) {
 }
 
 const SECCION = {
-  sMision: ["tea", "diana"], sAtencion: ["amb", "alerta"], sGrafico: ["ind", "graf"], sMaterias: ["blu", "libro"], sQuiz: ["vio", "check"],
+  sRutina: ["ind", "chispa"], sMision: ["tea", "diana"], sAtencion: ["amb", "alerta"], sGrafico: ["ind", "graf"], sMaterias: ["blu", "libro"], sQuiz: ["vio", "check"],
   sErrores: ["ros", "x"], sHistorial: ["tea", "lista"], sAgenda: ["amb", "cal"], sNotas: ["vio", "libro"], sHorario: ["blu", "reloj"],
   sUso: ["ind", "cel"], sReportes: ["gri", "bandera"], sProximo: ["amb", "cal"],
 };
@@ -1022,6 +1100,7 @@ function conectar() {
   const ba = document.getElementById("btnAvisos"); if (ba) ba.onclick = alternarAvisos;
   const mf = document.getElementById("misionForm"); if (mf) mf.onsubmit = enviarMision;
   const mc = document.getElementById("misionCancelar"); if (mc) mc.onclick = () => cancelarMision(+mc.dataset.id);
+  const rs = document.getElementById("btnRutinaSw"); if (rs) rs.onclick = () => alternarRutinaFamilia(rs);
   document.getElementById("btnSalir").onclick = desvincularActivo;
   const sr = document.getElementById("staleRetry"); if (sr) sr.onclick = () => cargarYrender(true);
 }

@@ -205,6 +205,22 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
+    // ── PADRE: encender / apagar modo rutina diaria (días libres / vacaciones) ──
+    if (accion === "rutina_switch") {
+      const ptoken = String(b.ptoken || "").trim();
+      const vs = ptoken ? await sbGet(cfg, `familia_vinculos?token=eq.${encodeURIComponent(ptoken)}&activo=is.true&select=id,usuario_id&limit=1`) : [];
+      const v = Array.isArray(vs) && vs[0];
+      if (!v) return res.status(401).json({ error: "Acceso no válido." });
+      const activa = !!b.activa;
+      const r = await fetch(`${cfg.url}/rest/v1/usuarios?id=eq.${v.usuario_id}`, {
+        method: "PATCH",
+        headers: hdr(cfg, { "Content-Type": "application/json" }),
+        body: JSON.stringify({ rutina_activa: activa }),
+      });
+      if (!r.ok) return res.status(500).json({ error: "No se pudo cambiar el modo rutina (¿corriste supabase-rutina.sql?)." });
+      return res.status(200).json({ ok: true, activa });
+    }
+
     // ── PADRE: el panel (SOLO LECTURA) ──
     if (accion === "panel") {
       const ptoken = String(b.ptoken || "").trim();
@@ -219,7 +235,8 @@ export default async function handler(req, res) {
       }).catch(() => {});
 
       const desde = inicioAnioEscolar() + "T04:00:00Z";   // 1-sep 00:00 hora de Caracas
-      const [perfilR, actividad, notas, tareas, horario, errores, reportes, estudio, aperturas, misiones] = await Promise.all([
+      const hace30 = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+      const [perfilR, actividad, notas, tareas, horario, errores, reportes, estudio, aperturas, misiones, rutinaCfgR, rutinaRegs, rutinaLibros] = await Promise.all([
         sbGet(cfg, `usuarios?id=eq.${uid}&select=nombre,grado,nombre_corto,racha_dias,ultimo_acceso,accesos,ia_gasto_dia_usd,ia_limite_dia_usd,ia_ilimitado,ia_dia,reportes_ia_dia`),
         sbGet(cfg, `actividad?usuario_id=eq.${uid}&creado=gte.${desde}&select=materia,tema,modo,aciertos,total,creado&order=creado.desc&limit=2000`),
         sbGet(cfg, `notas?usuario_id=eq.${uid}&select=materia,descripcion,nota,fecha,creado&order=fecha.desc.nullslast,id.desc`),
@@ -233,8 +250,13 @@ export default async function handler(req, res) {
         sbGet(cfg, `estudio?usuario_id=eq.${uid}&creado=gte.${desde}&select=materia,tema,modo,fuente,segundos,items,revelados,pistas,respondidas,aciertos,total,creado&order=creado.desc&limit=3000`),
         sbGet(cfg, `aperturas?usuario_id=eq.${uid}&creado=gte.${desde}&select=creado&order=creado.desc&limit=3000`),
         sbGet(cfg, `misiones?usuario_id=eq.${uid}&select=id,materia,tema,modo,nota,activa,creada,hecha_en&order=creada.desc&limit=10`),
+        // supabase-rutina.sql: consultas aparte para degradar limpiamente si aún no se corre el SQL
+        sbGet(cfg, `usuarios?id=eq.${uid}&select=rutina_activa,rutina_meta`),
+        sbGet(cfg, `rutina_registros?usuario_id=eq.${uid}&fecha=gte.${hace30}&select=fecha,bloque,duracion_min,datos,creado&order=fecha.desc,creado.desc&limit=150`),
+        sbGet(cfg, `rutina_libros?usuario_id=eq.${uid}&order=activo.desc,creado.desc&limit=5&select=id,titulo,autor,total_paginas,pagina_actual,tiene_pdf,activo`),
       ]);
       const perfil = (Array.isArray(perfilR) && perfilR[0]) || {};
+      const rutinaCfg = (Array.isArray(rutinaCfgR) && rutinaCfgR[0]) || {};
       const actArr = Array.isArray(actividad) ? actividad.slice() : [];
       actArr.sort((a, b) => new Date(b.creado || 0) - new Date(a.creado || 0));
       return res.status(200).json({
@@ -251,6 +273,12 @@ export default async function handler(req, res) {
         estudio: Array.isArray(estudio) ? estudio : [],
         aperturas: (Array.isArray(aperturas) ? aperturas : []).map((x) => x.creado),
         misiones: Array.isArray(misiones) ? misiones : [],
+        rutina: {
+          activa: !!rutinaCfg.rutina_activa,
+          meta: rutinaCfg.rutina_meta || null,
+          registros: Array.isArray(rutinaRegs) ? rutinaRegs : [],
+          libro: (Array.isArray(rutinaLibros) && (rutinaLibros.find((x) => x.activo) || rutinaLibros[0])) || null,
+        },
         anioDesde: inicioAnioEscolar(),
       });
     }

@@ -22,7 +22,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" media="print" onload="this.media='all'" />
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" /></noscript>
 <!-- El `?v=` va apareado con el V de sw.js — subir los DOS juntos. -->
-<link rel="stylesheet" href="estilos.css?v=139">
+<link rel="stylesheet" href="estilos.css?v=140">
 </head>
 <body>
 <div class="wrap">
@@ -186,12 +186,15 @@
             </summary>
             <div class="h3AccountPopover">
               <div id="familiaWrap"><button class="h2QuietAction" id="btnFamilia" type="button">Dar acceso a un adulto</button></div>
+              <button class="h2QuietAction" id="btnRutina" type="button">Modo rutina: Apagado</button>
               <button class="h2QuietAction" id="btnAvisos" type="button">Avisos por la tarde</button>
               <button class="h2QuietAction" id="btnTema" type="button">Tema: Automático</button>
               <button class="h2QuietAction h2QuietAction--danger" id="btnSalirHome" type="button">Salir</button>
             </div>
           </details>
         </div>
+        <!-- rutina diaria (modo días libres / vacaciones, controlado por switch) -->
+        <section id="rutinaWrap" class="rtWrap hidden" aria-label="Tu día"></section>
         <!-- misión principal: examen, tarea, horario o progreso real disponible -->
         <div id="examenBanner" class="h2MissionWrap"></div>
       </header>
@@ -501,8 +504,18 @@
     </div>
   </div>
 
+  <!-- Modal Rutina diaria -->
+  <div id="rutinaModal" class="hidden famOverlay" role="dialog" aria-modal="true" aria-labelledby="rtModalTit">
+    <div class="famSheet rtSheet">
+      <button class="famClose" id="btnCerrarRutina" type="button" aria-label="Cerrar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+      <div id="rutinaModalBody"></div>
+    </div>
+  </div>
+
 </div>
 
-<script src="app.js?v=139"></script>
+<script src="app.js?v=140"></script>
 </body>
 </html>

@@ -380,6 +380,23 @@
   /* mensaje breve (avisos) */
   #avisoFlotante{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:50;max-width:480px;margin:0 auto;padding:12px 14px;border-radius:12px;background:#1F2937;color:#fff;font-size:.88rem;line-height:1.4;opacity:0;transform:translateY(8px);transition:opacity .2s,transform .2s;pointer-events:none;box-shadow:var(--sh2)}
   #avisoFlotante.visible{opacity:1;transform:none}
+  /* rutina diaria (días libres) */
+  .rtBar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border-radius:12px;background:var(--card2);border:1px solid var(--line);margin-bottom:12px}
+  .rtBarTx{min-width:0}
+  .rtBarTx b{display:block;font-size:.9rem;color:var(--ink)}
+  .rtBarTx small{display:block;font-size:.78rem;color:var(--mut)}
+  .rtSw{border:1px solid var(--line);background:var(--card);color:var(--ink2);font-size:.8rem;font-weight:600;padding:7px 12px;border-radius:10px;cursor:pointer;white-space:nowrap}
+  .rtSw.on{background:var(--ok-bg);border-color:var(--ok-line);color:var(--ok)}
+  .rtSw:disabled{opacity:.6}
+  .rtGridF{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
+  .rtTileF{padding:10px 11px;border-radius:11px;border:1px solid var(--line);background:var(--card2);font-size:.82rem}
+  .rtTileF.ok{border-color:var(--ok-line);background:var(--ok-bg)}
+  .rtTileF b{display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--ink);font-size:.84rem}
+  .rtTileF small{display:block;margin-top:3px;color:var(--mut);line-height:1.35}
+  .rtTileF.ok small{color:var(--ink2)}
+  .rtDet{margin-top:8px;padding:10px 12px;border-radius:10px;background:var(--card2);border:1px solid var(--line2);font-size:.82rem;line-height:1.45;color:var(--ink2)}
+  .rtDet b{color:var(--ink)}
+  .rtDet p{margin:4px 0 0}
 
   @media (max-width:520px){
     .hero{gap:12px}

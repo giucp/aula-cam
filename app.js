@@ -10,6 +10,7 @@
   const API_ACTIVIDAD = "https://aula-cam.vercel.app/api/actividad";
   const API_CURADO_INFO = "https://aula-cam.vercel.app/api/curado-info";
   const API_AGENDA = "https://aula-cam.vercel.app/api/agenda";
+  const API_RUTINA = "https://aula-cam.vercel.app/api/rutina";
 
   // modos de salida
   // Ruta de aprendizaje: los 4 pasos EN ORDEN (ids internos intactos; íconos SVG vectoriales limpios).
@@ -172,6 +173,7 @@
     pintarAvisoAula();   // aula desconectada → aviso de reconectar
     pintarBtnAvisos();
     pintarBtnTema();
+    pintarBtnRutina();
     // novedades del aula: cargar la foto del usuario (servidor) y luego detectar + repintar
     cargarAulaSnap().then(()=>{
       detectarNovedades();
@@ -184,6 +186,7 @@
     cargarProgreso();
     cargarCuradoInfo(gradoDeSesion());   // qué temas tienen guía revisada
     cargarAgenda();                      // horario + tareas + notas para el escritorio
+    cargarRutina();                      // modo rutina diaria (días libres / vacaciones)
     cargarMisionFamilia(true);           // misión que mandó un adulto desde el panel
     verTab("inicio");                    // el día arranca en el escritorio
     registrarApertura();                 // panel de padres: a qué hora usa la app
@@ -251,7 +254,7 @@
     const cuando = ts ? ` (guardado ${new Date(ts).toLocaleDateString("es",{weekday:"long",day:"numeric",month:"short"})})` : "";
     a.innerHTML=`<span class="avisoAulaTx"><b>Sin conexión.</b> Ves lo último que se guardó en el teléfono${escapeHtml(cuando)}. Puedes repasar los resúmenes que ya abriste.</span>`;
   }
-  window.addEventListener("online", ()=>{ if(SESION){ cargarAgenda(); cargarProgreso(); } });
+  window.addEventListener("online", ()=>{ if(SESION){ cargarAgenda(); cargarProgreso(); cargarRutina(); } });
   window.addEventListener("offline", ()=>{ if(SESION) marcarSinConexion(true, (store.get("agenda_cache")||{}).ts); });
 
   // fechas locales sin sorpresas de zona horaria
@@ -495,6 +498,7 @@
     // capitalize, que capitalizaba todo y ponía "De Julio").
     $("#fechaHoy").textContent=`${capPrimera(DIAS_NOM[d.getDay()])} ${d.getDate()} de ${MESES[d.getMonth()]}`;
     pintarHomeEncabezado();
+    pintarRutinaInicio();
     pintarEnergiaIA();
     pintarHomeStats();
     cargarEfemerides().then(pintarEfemeride);
@@ -1824,17 +1828,744 @@
   function irDesdeAviso(dest){
     if(!SESION || !dest) return;
     if(dest==="agenda"){ verTab("agenda"); return; }
+    if(dest==="rutina"){ verTab("inicio"); setTimeout(()=>{ const w=$("#rutinaWrap"); if(w && !w.classList.contains("hidden")) w.scrollIntoView({block:"start",behavior:"smooth"}); }, 250); return; }
     if(dest==="mision"){ verTab("inicio"); setTimeout(()=>{ const b=document.querySelector(".h2MissionAction"); if(b) b.click(); }, 300); }
   }
   function irPendiente(){
-    const m=/[?&]ir=(mision|agenda)\b/.exec(location.search); if(!m) return;
+    const m=/[?&]ir=(mision|agenda|rutina)\b/.exec(location.search); if(!m) return;
     try{ history.replaceState(null, "", location.pathname); }catch(_){}
     setTimeout(()=>irDesdeAviso(m[1]), 1200);   // deja cargar la agenda (la misión depende de ella)
   }
   if("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message",(e)=>{
     const d=e.data||{}; if(d.chispa!=="ir") return;
-    const m=/[?&]ir=(mision|agenda)\b/.exec(String(d.url||"")); if(m) irDesdeAviso(m[1]);
+    const m=/[?&]ir=(mision|agenda|rutina)\b/.exec(String(d.url||"")); if(m) irDesdeAviso(m[1]);
   });
+
+  // ───────── RUTINA DIARIA (MODO DÍAS LIBRES / VACACIONES) ─────────
+  let RUTINA = null;
+  let RT_TIMER = null;
+  const RT_BLOQUES = [
+    { id:"lectura",    nombre:"Lectura",          tiempo:"15–20 min", color:"#4F46E5",
+      ico:'<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11a3 3 0 0 1 3 3v15a3 3 0 0 0-3-3H4z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H14v18a3 3 0 0 1 3-3h3z"/>' },
+    { id:"movimiento", nombre:"Movimiento",       tiempo:"15–20 min", color:"#0D9488",
+      ico:'<path d="M3 12h4l2.5-6 4 12 2.5-6h5"/>' },
+    { id:"creacion",   nombre:"Mente y creación", tiempo:"10–20 min", color:"#D97706",
+      ico:'<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.7.6 1 1.3 1 2.1h5c0-.8.3-1.5 1-2.1A6 6 0 0 0 12 3z"/>' },
+    { id:"orden",      nombre:"Aporte y orden",   tiempo:"10–15 min", color:"#2563EB",
+      ico:'<path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="m9.5 14 2 2 3.5-3.8"/>' },
+  ];
+  const RT_MOV_OPCIONES = ["Caminar", "Bailar", "Estirar / Yoga", "Bici / Patines", "Ejercicio en casa", "Deporte"];
+  const RT_ENERGIAS = [
+    { id:"genial",  lbl:"Con energía" },
+    { id:"bien",    lbl:"Bien" },
+    { id:"cansada", lbl:"Cansada" },
+  ];
+
+  async function apiRutina(body){
+    const r = await fetch(API_RUTINA, {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({ ...body, usuario_id:(SESION && SESION.id) || null }),
+    });
+    const d = await r.json().catch(()=>null);
+    if(!r.ok || !d || d.ok === false) throw new Error((d && d.error) || `HTTP ${r.status}`);
+    return d;
+  }
+  function guardarCacheRutina(){
+    if(SESION && RUTINA) store.set("rutina_cache", { uid:SESION.id, ts:Date.now(), data:RUTINA });
+  }
+  function pintarBtnRutina(){
+    const b = $("#btnRutina"); if(!b) return;
+    const on = !!(RUTINA && RUTINA.activa);
+    b.textContent = on ? "Modo rutina: Activo" : "Modo rutina: Apagado";
+  }
+  async function cargarRutina(){
+    if(!SESION || SESION.id == null) return;
+    const c = store.get("rutina_cache");
+    if(c && c.uid === SESION.id && c.data){
+      RUTINA = c.data;
+      pintarBtnRutina();
+      if(!$("#tabInicio").classList.contains("hidden")) pintarRutinaInicio();
+    }
+    try{
+      const d = await apiRutina({ accion:"estado" });
+      RUTINA = d;
+      guardarCacheRutina();
+    }catch(_){}
+    pintarBtnRutina();
+    if(!$("#tabInicio").classList.contains("hidden")) pintarRutinaInicio();
+  }
+  {
+    const btn = $("#btnRutina");
+    if(btn) btn.onclick = async ()=>{
+      const menu = btn.closest("details"); if(menu) menu.open = false;
+      const actual = !!(RUTINA && RUTINA.activa);
+      const nuevo = !actual;
+      btn.disabled = true;
+      try{
+        await apiRutina({ accion:"switch", activa:nuevo });
+        if(!RUTINA) await cargarRutina();
+        if(RUTINA){ RUTINA.activa = nuevo; guardarCacheRutina(); }
+        pintarBtnRutina();
+        pintarRutinaInicio();
+        if(nuevo){
+          const w = $("#rutinaWrap");
+          if(w) w.scrollIntoView({ block:"start", behavior:"smooth" });
+        }
+      }catch(e){
+        alert("No se pudo cambiar el modo rutina. Revisa la conexión o que la tabla esté lista.");
+      }finally{ btn.disabled = false; }
+    };
+  }
+
+  function rtSubtituloBloque(b, reg){
+    const d = (reg && reg.datos) || {};
+    if(reg){
+      if(b.id === "lectura"){
+        const pags = d.pag_desde && d.pag_hasta ? `Págs. ${d.pag_desde}–${d.pag_hasta}` : "Lectura lista";
+        return `${d.titulo || "Libro"} · ${pags}`;
+      }
+      if(b.id === "movimiento"){
+        const min = reg.duracion_min ? ` · ${reg.duracion_min} min` : "";
+        return `${d.actividad || "Actividad"}${min}${d.resumen ? ` — ${d.resumen}` : ""}`;
+      }
+      if(b.id === "creacion") return d.titulo || d.resultado || "Reto completado";
+      if(b.id === "orden") return d.tarea || "Aporte listo";
+    }
+    if(b.id === "lectura"){
+      const lib = RUTINA && RUTINA.libro;
+      if(lib){
+        const prog = lib.total_paginas ? `Pág. ${lib.pagina_actual || 0} de ${lib.total_paginas}` : (lib.pagina_actual ? `Vas por la pág. ${lib.pagina_actual}` : "Listo para empezar");
+        return `${lib.titulo} · ${prog}`;
+      }
+      return "Elige tu libro y lee un tramo corto";
+    }
+    if(b.id === "movimiento") return "Muévete un rato y anota qué hiciste";
+    if(b.id === "creacion") return "Elige 1 de las 3 ideas creativas de hoy";
+    return "Una tarea corta para ordenar o ayudar";
+  }
+
+  function pintarRutinaInicio(){
+    const wrap = $("#rutinaWrap"); if(!wrap) return;
+    if(!RUTINA || !RUTINA.activa){
+      wrap.classList.add("hidden"); wrap.innerHTML = "";
+      return;
+    }
+    wrap.classList.remove("hidden");
+    const regs = RUTINA.registrosHoy || {};
+    const hechos = RT_BLOQUES.filter(b => !!regs[b.id]).length;
+    const circ = 2 * Math.PI * 22;
+    const offset = circ * (1 - hechos / 4);
+    const sub = hechos === 0
+      ? "4 bloques cortos de 10 a 20 min, en el orden que prefieras."
+      : hechos < 4
+      ? `Llevas ${hechos} de 4 hoy. Sigue con el que más te provoque.`
+      : "Completaste tus 4 bloques de hoy. Disfruta el resto del día.";
+
+    const sem = Array.isArray(RUTINA.semana) ? RUTINA.semana : [];
+    const metaDias = RUTINA.metaDias || 5;
+    const diasOk = RUTINA.diasCumplidos || 0;
+    const comodines = Math.max(0, 7 - metaDias);
+
+    wrap.innerHTML = `
+      <div class="rtHero">
+        <div class="rtHeroTop">
+          <div class="rtHeroTx">
+            <span class="rtEyebrow"><i></i>Modo rutina</span>
+            <h2 class="rtTitle">Tu día</h2>
+            <p class="rtSub">${escapeHtml(sub)}</p>
+          </div>
+          <div class="rtRing" aria-label="${hechos} de 4 bloques completados">
+            <svg viewBox="0 0 54 54">
+              <circle class="rtRingBg" cx="27" cy="27" r="22"></circle>
+              <circle class="rtRingFg" cx="27" cy="27" r="22" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}"></circle>
+            </svg>
+            <span class="rtRingVal">${hechos}/4</span>
+          </div>
+        </div>
+        ${sem.length ? `
+        <div class="rtWeekWrap">
+          <div class="rtWeekHead">
+            <span>Meta de la semana: <b>${diasOk} de ${metaDias} días</b></span>
+            <span>${comodines ? `${comodines} ${comodines === 1 ? "día libre" : "días libres"}` : "Semana completa"}</span>
+          </div>
+          <div class="rtWeek">
+            ${sem.map((d, idx)=>{
+              const ok = (d.hechos || 0) >= 3;
+              return `<div class="rtDay${d.esHoy ? " is-hoy" : ""}${ok ? " is-ok" : ""}" title="${escapeHtml(DIAS_SEM[idx])}: ${d.hechos || 0}/4">
+                <span>${DIAS_SEM[idx]}</span>
+                <span class="rtDayDot">${ok ? '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>' : (d.hechos || "·")}</span>
+              </div>`;
+            }).join("")}
+          </div>
+        </div>` : ""}
+      </div>
+      <div class="rtGrid">
+        ${RT_BLOQUES.map(b=>{
+          const reg = regs[b.id];
+          const done = !!reg;
+          return `<button type="button" class="rtCard${done ? " is-done" : ""}" data-rt-bloque="${b.id}" style="--rt:${b.color}">
+            <span class="rtIco" aria-hidden="true"><svg viewBox="0 0 24 24">${b.ico}</svg></span>
+            <span class="rtBody">
+              <span class="rtHead"><span class="rtName">${escapeHtml(b.nombre)}</span><span class="rtTime">${escapeHtml(done && reg.duracion_min ? `${reg.duracion_min} min` : b.tiempo)}</span></span>
+              <span class="rtDesc">${escapeHtml(rtSubtituloBloque(b, reg))}</span>
+            </span>
+            <span class="rtCheck" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
+          </button>`;
+        }).join("")}
+      </div>
+    `;
+    wrap.querySelectorAll("[data-rt-bloque]").forEach(btn=>{
+      btn.onclick = ()=>abrirRutinaModal(btn.dataset.rtBloque);
+    });
+  }
+
+  function detenerTimerRutina(){
+    if(RT_TIMER){ clearInterval(RT_TIMER); RT_TIMER = null; }
+  }
+  function cerrarRutinaModal(){
+    detenerTimerRutina();
+    const m = $("#rutinaModal"); if(m) m.classList.add("hidden");
+  }
+  {
+    const btnC = $("#btnCerrarRutina"); if(btnC) btnC.onclick = cerrarRutinaModal;
+    const ov = $("#rutinaModal"); if(ov) ov.addEventListener("click", e=>{ if(e.target === ov) cerrarRutinaModal(); });
+  }
+
+  function montarTimerRutina(container, minDefault){
+    detenerTimerRutina();
+    let totalSeg = (minDefault || 15) * 60;
+    let restSeg = totalSeg;
+    let corriendo = false;
+    const box = document.createElement("div"); box.className = "rtTimer";
+    const fmt = (s)=>{ const m = Math.floor(s/60), sc = s%60; return `${String(m).padStart(2,"0")}:${String(sc).padStart(2,"0")}`; };
+    box.innerHTML = `
+      <div class="rtTimerLeft">
+        <span class="rtTimerVal" data-tval>${fmt(restSeg)}</span>
+        <div class="rtTimerBtns">
+          ${[10,15,20].map(m=>`<button type="button" class="rtTBtn${m===minDefault?" is-on":""}" data-tmin="${m}">${m}m</button>`).join("")}
+        </div>
+      </div>
+      <div class="rtTimerBtns">
+        <button type="button" class="rtTBtn rtTBtn--go" data-tgo>Iniciar</button>
+        <button type="button" class="rtTBtn" data-treset>Reiniciar</button>
+      </div>
+    `;
+    const valEl = box.querySelector("[data-tval]");
+    const goBtn = box.querySelector("[data-tgo]");
+    const pintar = ()=>{
+      valEl.textContent = fmt(restSeg);
+      valEl.classList.toggle("is-run", corriendo && restSeg > 0);
+      valEl.classList.toggle("is-end", restSeg === 0);
+      goBtn.textContent = restSeg === 0 ? "Listo" : (corriendo ? "Pausar" : "Iniciar");
+    };
+    box.querySelectorAll("[data-tmin]").forEach(b=>{
+      b.onclick = ()=>{
+        detenerTimerRutina(); corriendo = false;
+        totalSeg = Number(b.dataset.tmin) * 60; restSeg = totalSeg;
+        box.querySelectorAll("[data-tmin]").forEach(x=>x.classList.toggle("is-on", x === b));
+        pintar();
+      };
+    });
+    goBtn.onclick = ()=>{
+      if(restSeg === 0) return;
+      if(corriendo){ detenerTimerRutina(); corriendo = false; pintar(); return; }
+      corriendo = true; pintar();
+      RT_TIMER = setInterval(()=>{
+        restSeg = Math.max(0, restSeg - 1);
+        if(restSeg === 0){ detenerTimerRutina(); corriendo = false; }
+        pintar();
+      }, 1000);
+    };
+    box.querySelector("[data-treset]").onclick = ()=>{
+      detenerTimerRutina(); corriendo = false; restSeg = totalSeg; pintar();
+    };
+    container.appendChild(box);
+    return { minutosTranscurridos: ()=>Math.max(1, Math.round((totalSeg - restSeg) / 60) || Math.round(totalSeg / 60)) };
+  }
+
+  function actualizarRegistroLocal(bloque, reg){
+    if(!RUTINA) return;
+    if(!RUTINA.registrosHoy) RUTINA.registrosHoy = {};
+    if(reg) RUTINA.registrosHoy[bloque] = reg;
+    else delete RUTINA.registrosHoy[bloque];
+    const hoy = RUTINA.hoy;
+    const hechosHoy = Object.keys(RUTINA.registrosHoy).length;
+    if(Array.isArray(RUTINA.semana)){
+      const dHoy = RUTINA.semana.find(d => d.esHoy || d.fecha === hoy);
+      if(dHoy){ dHoy.hechos = hechosHoy; dHoy.bloques = Object.keys(RUTINA.registrosHoy); }
+      RUTINA.diasCumplidos = RUTINA.semana.filter(d => (d.hechos || 0) >= 3).length;
+    }
+    guardarCacheRutina();
+    pintarRutinaInicio();
+  }
+
+  function abrirRutinaModal(bloqueId){
+    const b = RT_BLOQUES.find(x => x.id === bloqueId); if(!b || !RUTINA) return;
+    detenerTimerRutina();
+    const modal = $("#rutinaModal"), body = $("#rutinaModalBody");
+    if(!modal || !body) return;
+    modal.classList.remove("hidden");
+    const reg = (RUTINA.registrosHoy || {})[bloqueId] || null;
+    body.innerHTML = `
+      <div class="rtMHead">
+        <span class="rtIco" style="--rt:${b.color}" aria-hidden="true"><svg viewBox="0 0 24 24">${b.ico}</svg></span>
+        <div class="rtMHeadTx">
+          <h2 id="rtModalTit">${escapeHtml(b.nombre)}</h2>
+          <p>${escapeHtml(b.tiempo)} · a tu ritmo</p>
+        </div>
+      </div>
+      <div data-rt-inner></div>
+    `;
+    const inner = body.querySelector("[data-rt-inner]");
+    if(bloqueId === "lectura") renderModalLectura(inner, reg);
+    else if(bloqueId === "movimiento") renderModalMovimiento(inner, reg);
+    else if(bloqueId === "creacion") renderModalCreacion(inner, reg);
+    else renderModalOrden(inner, reg);
+  }
+
+  function renderModalLectura(inner, reg){
+    const lib = RUTINA.libro;
+    if(reg && reg.datos && !inner.dataset.editando){
+      const d = reg.datos;
+      inner.innerHTML = `
+        <div class="rtDoneSummary">
+          <b>${escapeHtml(d.titulo || (lib && lib.titulo) || "Lectura de hoy")}</b><br>
+          ${d.pag_desde && d.pag_hasta ? `Páginas ${d.pag_desde} a ${d.pag_hasta}` : "Bloque completado"}${reg.duracion_min ? ` · ${reg.duracion_min} min` : ""}
+        </div>
+        ${d.feedback ? `<div class="rtFeedback"><b>Comentario de Chispa</b>${escapeHtml(d.feedback)}</div>` : ""}
+        ${d.preguntas && d.preguntas.concreta ? `
+          <div class="rtQBox">
+            <div class="rtQItem"><p>${escapeHtml(d.preguntas.concreta)}</p><small style="color:var(--muted)">Tu respuesta: ${escapeHtml((d.respuestas && d.respuestas.concreta) || "—")}</small></div>
+            ${d.preguntas.abierta ? `<div class="rtQItem"><p>${escapeHtml(d.preguntas.abierta)}</p><small style="color:var(--muted)">Tu respuesta: ${escapeHtml((d.respuestas && d.respuestas.abierta) || "—")}</small></div>` : ""}
+          </div>` : ""}
+        <div class="rtActions">
+          <button type="button" class="go" data-rt-cerrar>Listo</button>
+          <button type="button" class="otros" data-rt-editar>Registrar más páginas hoy</button>
+          <button type="button" class="rtQuietBtn" data-rt-desmarcar>Desmarcar este bloque</button>
+        </div>
+      `;
+      inner.querySelector("[data-rt-cerrar]").onclick = cerrarRutinaModal;
+      inner.querySelector("[data-rt-editar]").onclick = ()=>{ inner.dataset.editando = "1"; renderModalLectura(inner, null); };
+      inner.querySelector("[data-rt-desmarcar]").onclick = async ()=>{
+        try{ await apiRutina({ accion:"desmarcar", bloque:"lectura" }); actualizarRegistroLocal("lectura", null); cerrarRutinaModal(); }catch(_){}
+      };
+      return;
+    }
+
+    let editandoLibro = !lib;
+    let fotosLec = [];
+    let preguntasIA = null;
+    const pintar = ()=>{
+      inner.innerHTML = "";
+      const timer = montarTimerRutina(inner, 15);
+      const curLib = RUTINA.libro;
+
+      const sec = document.createElement("div");
+      if(editandoLibro){
+        sec.innerHTML = `
+          <div class="rtQBox">
+            <p class="rtLbl">${curLib ? "Cambiar libro actual" : "Elige el libro que vas a leer"}</p>
+            <div class="rtField"><label>Título del libro</label><input class="rtInput" data-lb-tit maxlength="140" placeholder="ej: El Principito" value="${escapeHtml((curLib && curLib.titulo) || "")}"></div>
+            <div class="rtField"><label>Autor (opcional)</label><input class="rtInput" data-lb-aut maxlength="100" placeholder="ej: Antoine de Saint-Exupéry" value="${escapeHtml((curLib && curLib.autor) || "")}"></div>
+            <div class="rtRow2">
+              <div class="rtField"><label>Total páginas (opcional)</label><input class="rtInput" data-lb-tot type="number" min="1" max="5000" placeholder="120" value="${curLib && curLib.total_paginas ? curLib.total_paginas : ""}"></div>
+              <div class="rtField"><label>Página actual</label><input class="rtInput" data-lb-act type="number" min="0" max="5000" placeholder="0" value="${curLib ? (curLib.pagina_actual || 0) : 0}"></div>
+            </div>
+            <div class="rtErr hidden" data-lb-err></div>
+            <div class="rtActions">
+              <button type="button" class="go" data-lb-save>Guardar libro</button>
+              ${curLib ? `<button type="button" class="otros" data-lb-cancel>Cancelar</button>` : ""}
+            </div>
+          </div>
+        `;
+        inner.appendChild(sec);
+        const btnCancel = sec.querySelector("[data-lb-cancel]");
+        if(btnCancel) btnCancel.onclick = ()=>{ editandoLibro = false; pintar(); };
+        sec.querySelector("[data-lb-save]").onclick = async (e)=>{
+          const tit = sec.querySelector("[data-lb-tit]").value.trim();
+          const err = sec.querySelector("[data-lb-err]");
+          if(!tit){ err.textContent = "Escribe el título del libro."; err.classList.remove("hidden"); return; }
+          err.classList.add("hidden");
+          const b = e.currentTarget; b.disabled = true; b.textContent = "Guardando…";
+          try{
+            const res = await apiRutina({
+              accion:"libro_guardar",
+              titulo:tit,
+              autor:sec.querySelector("[data-lb-aut]").value.trim(),
+              total_paginas:sec.querySelector("[data-lb-tot]").value,
+              pagina_actual:sec.querySelector("[data-lb-act]").value,
+            });
+            RUTINA.libro = res.libro;
+            guardarCacheRutina();
+            pintarRutinaInicio();
+            editandoLibro = false;
+            pintar();
+          }catch(ex){
+            err.textContent = ex.message || "No se pudo guardar el libro."; err.classList.remove("hidden");
+            b.disabled = false; b.textContent = "Guardar libro";
+          }
+        };
+        return;
+      }
+
+      const pagSugDesde = Math.max(1, (curLib.pagina_actual || 0) + 1);
+      const pagSugHasta = curLib.total_paginas ? Math.min(curLib.total_paginas, pagSugDesde + 9) : pagSugDesde + 9;
+
+      sec.innerHTML = `
+        <div class="rtBookBar">
+          <div class="rtBookTx">
+            <b>${escapeHtml(curLib.titulo)}${curLib.tiene_pdf ? `<span class="rtBadgePdf">PDF listo</span>` : ""}</b>
+            <small>${curLib.autor ? `${escapeHtml(curLib.autor)} · ` : ""}${curLib.total_paginas ? `Vas en pág. ${curLib.pagina_actual || 0} de ${curLib.total_paginas}` : `Vas en pág. ${curLib.pagina_actual || 0}`}</small>
+          </div>
+          <button type="button" class="h2TextAction" data-lb-chg>Cambiar</button>
+        </div>
+
+        ${!preguntasIA ? `
+          <div class="rtRow2">
+            <div class="rtField"><label>Leí desde pág.</label><input class="rtInput" data-pg-desde type="number" min="1" max="5000" value="${pagSugDesde}"></div>
+            <div class="rtField"><label>Hasta pág.</label><input class="rtInput" data-pg-hasta type="number" min="1" max="5000" value="${pagSugHasta}"></div>
+          </div>
+
+          ${!curLib.tiene_pdf ? `
+            <div class="rtField">
+              <label>Libro físico: sube 1 o 2 fotos de las páginas (opcional)</label>
+              <div class="rtFotos" data-rt-fotos></div>
+              <input type="file" accept="image/*" multiple class="hidden" data-rt-finput>
+              <button type="button" class="otros" data-rt-addfoto style="min-height:40px;font-size:.84rem">+ Agregar foto de página</button>
+            </div>
+            <div class="rtField">
+              <label>O cuéntame en una frase qué pasó en estas páginas</label>
+              <textarea class="rtTextarea" data-rt-resumen maxlength="500" placeholder="ej: El protagonista encontró una puerta escondida detrás de la biblioteca…"></textarea>
+            </div>
+          ` : `<p class="rtSub" style="margin-bottom:12px">Chispa tiene este libro cargado y solo te preguntará sobre las páginas que leíste hoy (sin spoilers).</p>`}
+
+          <div class="rtErr hidden" data-rt-err></div>
+          <div class="rtActions">
+            <button type="button" class="go" data-rt-preg>Listo, pregúntame sobre lo que leí</button>
+            <button type="button" class="rtQuietBtn" data-rt-solo>Guardar solo las páginas sin preguntas</button>
+          </div>
+        ` : `
+          <div class="rtQBox">
+            ${preguntasIA.saludo ? `<p class="rtQSaludo">${escapeHtml(preguntasIA.saludo)}</p>` : ""}
+            <div class="rtQItem">
+              <p>1. ${escapeHtml(preguntasIA.concreta)}</p>
+              <textarea class="rtTextarea" data-r-conc maxlength="600" placeholder="Tu respuesta…"></textarea>
+            </div>
+            <div class="rtQItem">
+              <p>2. ${escapeHtml(preguntasIA.abierta)}</p>
+              <textarea class="rtTextarea" data-r-abie maxlength="600" placeholder="¿Qué opinas o qué crees que pasará?"></textarea>
+            </div>
+          </div>
+          <div class="rtErr hidden" data-rt-err></div>
+          <div class="rtActions">
+            <button type="button" class="go" data-rt-resp>Enviar mis respuestas</button>
+            <button type="button" class="otros" data-rt-volver>Cambiar páginas</button>
+          </div>
+        `}
+      `;
+      inner.appendChild(sec);
+
+      sec.querySelector("[data-lb-chg]").onclick = ()=>{ editandoLibro = true; preguntasIA = null; pintar(); };
+
+      if(!preguntasIA){
+        const fotosBox = sec.querySelector("[data-rt-fotos]");
+        const fInput = sec.querySelector("[data-rt-finput]");
+        const fBtn = sec.querySelector("[data-rt-addfoto]");
+        const pintarFotosLec = ()=>{
+          if(!fotosBox) return;
+          fotosBox.innerHTML = "";
+          fotosLec.forEach((f, idx)=>{
+            const d = document.createElement("div"); d.className = "rtFotoThumb";
+            d.innerHTML = `<img src="data:${f.mime};base64,${f.data}" alt="Página ${idx+1}"><button type="button" aria-label="Quitar foto">×</button>`;
+            d.querySelector("button").onclick = ()=>{ fotosLec.splice(idx, 1); pintarFotosLec(); };
+            fotosBox.appendChild(d);
+          });
+          if(fBtn) fBtn.classList.toggle("hidden", fotosLec.length >= 2);
+        };
+        if(fBtn && fInput){
+          pintarFotosLec();
+          fBtn.onclick = ()=>fInput.click();
+          fInput.onchange = async (e)=>{
+            for(const f of [...(e.target.files || [])]){
+              if(fotosLec.length >= 2) break;
+              if(!/^image\//.test(f.type || "")) continue;
+              try{ fotosLec.push(await comprimirImagen(f, 1500, 0.8)); }catch(_){}
+            }
+            fInput.value = "";
+            pintarFotosLec();
+          };
+        }
+
+        const leerPags = ()=>{
+          const d = Math.max(1, parseInt(sec.querySelector("[data-pg-desde]").value, 10) || pagSugDesde);
+          const h = Math.max(d, parseInt(sec.querySelector("[data-pg-hasta]").value, 10) || d);
+          return { d, h };
+        };
+
+        sec.querySelector("[data-rt-preg]").onclick = async (e)=>{
+          const { d, h } = leerPags();
+          const resEl = sec.querySelector("[data-rt-resumen]");
+          const resumen = resEl ? resEl.value.trim() : "";
+          const err = sec.querySelector("[data-rt-err]");
+          if(!curLib.tiene_pdf && !fotosLec.length && !resumen){
+            err.textContent = "Sube 1 o 2 fotos de las páginas o escribe una frase breve de lo que leíste.";
+            err.classList.remove("hidden"); return;
+          }
+          err.classList.add("hidden");
+          const b = e.currentTarget; b.disabled = true; b.textContent = "Preparando tus preguntas…";
+          try{
+            const ia = await apiRutina({
+              accion:"lectura_preguntar",
+              libro_id:curLib.id,
+              titulo:curLib.titulo,
+              pag_desde:d,
+              pag_hasta:h,
+              resumen_libre:resumen,
+              fotos:fotosLec,
+            });
+            preguntasIA = { ...ia, pag_desde:d, pag_hasta:h };
+            pintar();
+          }catch(ex){
+            err.textContent = ex.message || "No pudimos generar las preguntas. Intenta de nuevo.";
+            err.classList.remove("hidden");
+            b.disabled = false; b.textContent = "Listo, pregúntame sobre lo que leí";
+          }
+        };
+
+        sec.querySelector("[data-rt-solo]").onclick = async (e)=>{
+          const { d, h } = leerPags();
+          const b = e.currentTarget; b.disabled = true; b.textContent = "Guardando…";
+          try{
+            const res = await apiRutina({
+              accion:"completar",
+              bloque:"lectura",
+              duracion_min:timer.minutosTranscurridos(),
+              datos:{ libro_id:curLib.id, titulo:curLib.titulo, pag_desde:d, pag_hasta:h, fuente:"registro" },
+            });
+            curLib.pagina_actual = h;
+            actualizarRegistroLocal("lectura", res.registro);
+            cerrarRutinaModal();
+          }catch(ex){
+            const err = sec.querySelector("[data-rt-err]");
+            err.textContent = ex.message || "No se pudo guardar."; err.classList.remove("hidden");
+            b.disabled = false; b.textContent = "Guardar solo las páginas sin preguntas";
+          }
+        };
+      } else {
+        sec.querySelector("[data-rt-volver]").onclick = ()=>{ preguntasIA = null; pintar(); };
+        sec.querySelector("[data-rt-resp]").onclick = async (e)=>{
+          const r1 = sec.querySelector("[data-r-conc]").value.trim();
+          const r2 = sec.querySelector("[data-r-abie]").value.trim();
+          const err = sec.querySelector("[data-rt-err]");
+          if(!r1 && !r2){ err.textContent = "Escribe al menos una respuesta antes de enviar."; err.classList.remove("hidden"); return; }
+          err.classList.add("hidden");
+          const b = e.currentTarget; b.disabled = true; b.textContent = "Leyendo tus respuestas…";
+          try{
+            const res = await apiRutina({
+              accion:"lectura_responder",
+              libro_id:curLib.id,
+              titulo:curLib.titulo,
+              pag_desde:preguntasIA.pag_desde,
+              pag_hasta:preguntasIA.pag_hasta,
+              duracion_min:timer.minutosTranscurridos(),
+              fuente:preguntasIA.fuente,
+              preguntas:{ concreta:preguntasIA.concreta, abierta:preguntasIA.abierta },
+              respuestas:{ concreta:r1, abierta:r2 },
+            });
+            curLib.pagina_actual = preguntasIA.pag_hasta;
+            actualizarRegistroLocal("lectura", res.registro);
+            delete inner.dataset.editando;
+            renderModalLectura(inner, res.registro);
+          }catch(ex){
+            err.textContent = ex.message || "No se pudo guardar. Intenta otra vez.";
+            err.classList.remove("hidden");
+            b.disabled = false; b.textContent = "Enviar mis respuestas";
+          }
+        };
+      }
+    };
+    pintar();
+  }
+
+  function renderModalMovimiento(inner, reg){
+    const d = (reg && reg.datos) || {};
+    let actSel = d.actividad || RT_MOV_OPCIONES[0];
+    let durSel = (reg && reg.duracion_min) || 15;
+    let eneSel = d.energia || "bien";
+    inner.innerHTML = "";
+    const timer = montarTimerRutina(inner, durSel);
+    const sec = document.createElement("div");
+    sec.innerHTML = `
+      <p class="rtLbl">¿Cómo te moviste hoy?</p>
+      <div class="rtChips" data-mov-chips>
+        ${RT_MOV_OPCIONES.map(x=>`<button type="button" class="rtChip" data-mov="${escapeHtml(x)}" aria-pressed="${x===actSel}">${escapeHtml(x)}</button>`).join("")}
+      </div>
+      <div class="rtField"><label>Otra actividad (opcional)</label><input class="rtInput" data-mov-otro maxlength="80" placeholder="ej: nadar, patinar, saltar la cuerda" value="${RT_MOV_OPCIONES.includes(actSel) ? "" : escapeHtml(actSel)}"></div>
+      <p class="rtLbl">¿Cuánto tiempo?</p>
+      <div class="rtChips" data-dur-chips>
+        ${[10,15,20,30].map(m=>`<button type="button" class="rtChip" data-dur="${m}" aria-pressed="${m===durSel}">${m} min</button>`).join("")}
+      </div>
+      <p class="rtLbl">¿Cómo te sentiste?</p>
+      <div class="rtChips" data-ene-chips>
+        ${RT_ENERGIAS.map(e=>`<button type="button" class="rtChip" data-ene="${e.id}" aria-pressed="${e.id===eneSel}">${escapeHtml(e.lbl)}</button>`).join("")}
+      </div>
+      <div class="rtField"><label>Resumen corto</label><textarea class="rtTextarea" data-mov-res maxlength="300" placeholder="ej: Hice 15 min de baile y estiramiento en la sala">${escapeHtml(d.resumen || "")}</textarea></div>
+      <div class="rtErr hidden" data-rt-err></div>
+      <div class="rtActions">
+        <button type="button" class="go" data-rt-save>${reg ? "Actualizar movimiento" : "Marcar movimiento completado"}</button>
+        ${reg ? `<button type="button" class="rtQuietBtn" data-rt-desmarcar>Desmarcar este bloque</button>` : ""}
+      </div>
+    `;
+    inner.appendChild(sec);
+    sec.querySelectorAll("[data-mov]").forEach(b=>b.onclick=()=>{
+      actSel = b.dataset.mov;
+      sec.querySelector("[data-mov-otro]").value = "";
+      sec.querySelectorAll("[data-mov]").forEach(x=>x.setAttribute("aria-pressed", String(x === b)));
+    });
+    sec.querySelectorAll("[data-dur]").forEach(b=>b.onclick=()=>{
+      durSel = Number(b.dataset.dur);
+      sec.querySelectorAll("[data-dur]").forEach(x=>x.setAttribute("aria-pressed", String(x === b)));
+    });
+    sec.querySelectorAll("[data-ene]").forEach(b=>b.onclick=()=>{
+      eneSel = b.dataset.ene;
+      sec.querySelectorAll("[data-ene]").forEach(x=>x.setAttribute("aria-pressed", String(x === b)));
+    });
+    sec.querySelector("[data-rt-save]").onclick = async (e)=>{
+      const otro = sec.querySelector("[data-mov-otro]").value.trim();
+      const actividad = otro || actSel;
+      const resumen = sec.querySelector("[data-mov-res]").value.trim();
+      const err = sec.querySelector("[data-rt-err]");
+      if(!actividad){ err.textContent = "Elige o escribe tu actividad."; err.classList.remove("hidden"); return; }
+      err.classList.add("hidden");
+      const b = e.currentTarget; b.disabled = true; b.textContent = "Guardando…";
+      try{
+        const res = await apiRutina({
+          accion:"completar",
+          bloque:"movimiento",
+          duracion_min:durSel || timer.minutosTranscurridos(),
+          datos:{ actividad, energia:eneSel, resumen },
+        });
+        actualizarRegistroLocal("movimiento", res.registro);
+        cerrarRutinaModal();
+      }catch(ex){
+        err.textContent = ex.message || "No se pudo guardar."; err.classList.remove("hidden");
+        b.disabled = false; b.textContent = "Marcar movimiento completado";
+      }
+    };
+    const desm = sec.querySelector("[data-rt-desmarcar]");
+    if(desm) desm.onclick = async ()=>{
+      try{ await apiRutina({ accion:"desmarcar", bloque:"movimiento" }); actualizarRegistroLocal("movimiento", null); cerrarRutinaModal(); }catch(_){}
+    };
+  }
+
+  function renderModalCreacion(inner, reg){
+    const d = (reg && reg.datos) || {};
+    const tarjetas = (RUTINA && Array.isArray(RUTINA.tarjetasHoy) && RUTINA.tarjetasHoy.length) ? RUTINA.tarjetasHoy : [];
+    let sel = tarjetas.find(t => t.id === d.tarjeta_id) || tarjetas[0] || { id:"libre", cat:"Libre", titulo:"Idea propia", prompt:"Crea o investiga algo durante 15 minutos." };
+    inner.innerHTML = "";
+    const timer = montarTimerRutina(inner, 15);
+    const sec = document.createElement("div");
+    sec.innerHTML = `
+      <p class="rtLbl">Elige 1 idea para hoy</p>
+      <div class="rtIdeas">
+        ${tarjetas.map(t=>`<button type="button" class="rtIdea" data-tid="${escapeHtml(t.id)}" aria-pressed="${t.id===sel.id}">
+          <div class="rtIdeaTop"><b>${escapeHtml(t.titulo)}</b><span class="rtIdeaCat">${escapeHtml(t.cat)}</span></div>
+          <p>${escapeHtml(t.prompt)}</p>
+        </button>`).join("")}
+      </div>
+      <div class="rtField"><label>¿Qué hiciste, creaste o descubriste?</label><textarea class="rtTextarea" data-cr-res maxlength="500" placeholder="Cuéntalo brevemente en tus palabras…">${escapeHtml(d.resultado || "")}</textarea></div>
+      <div class="rtErr hidden" data-rt-err></div>
+      <div class="rtActions">
+        <button type="button" class="go" data-rt-save>${reg ? "Actualizar bloque" : "Marcar mente y creación lista"}</button>
+        ${reg ? `<button type="button" class="rtQuietBtn" data-rt-desmarcar>Desmarcar este bloque</button>` : ""}
+      </div>
+    `;
+    inner.appendChild(sec);
+    sec.querySelectorAll("[data-tid]").forEach(b=>b.onclick=()=>{
+      sel = tarjetas.find(t => t.id === b.dataset.tid) || sel;
+      sec.querySelectorAll("[data-tid]").forEach(x=>x.setAttribute("aria-pressed", String(x === b)));
+    });
+    sec.querySelector("[data-rt-save]").onclick = async (e)=>{
+      const resultado = sec.querySelector("[data-cr-res]").value.trim();
+      const err = sec.querySelector("[data-rt-err]");
+      if(!resultado){ err.textContent = "Escribe en una o dos líneas qué hiciste o descubriste."; err.classList.remove("hidden"); return; }
+      err.classList.add("hidden");
+      const b = e.currentTarget; b.disabled = true; b.textContent = "Guardando…";
+      try{
+        const res = await apiRutina({
+          accion:"completar",
+          bloque:"creacion",
+          duracion_min:timer.minutosTranscurridos(),
+          datos:{ tarjeta_id:sel.id, cat:sel.cat, titulo:sel.titulo, prompt:sel.prompt, resultado },
+        });
+        actualizarRegistroLocal("creacion", res.registro);
+        cerrarRutinaModal();
+      }catch(ex){
+        err.textContent = ex.message || "No se pudo guardar."; err.classList.remove("hidden");
+        b.disabled = false; b.textContent = "Marcar mente y creación lista";
+      }
+    };
+    const desm = sec.querySelector("[data-rt-desmarcar]");
+    if(desm) desm.onclick = async ()=>{
+      try{ await apiRutina({ accion:"desmarcar", bloque:"creacion" }); actualizarRegistroLocal("creacion", null); cerrarRutinaModal(); }catch(_){}
+    };
+  }
+
+  function renderModalOrden(inner, reg){
+    const d = (reg && reg.datos) || {};
+    const sugs = (RUTINA && Array.isArray(RUTINA.sugerenciasOrden) && RUTINA.sugerenciasOrden.length)
+      ? RUTINA.sugerenciasOrden : ["Ordenar mi escritorio", "Arreglar mi cuarto", "Ayudar en la cocina"];
+    let tareaSel = d.tarea || sugs[0];
+    inner.innerHTML = "";
+    const timer = montarTimerRutina(inner, 10);
+    const sec = document.createElement("div");
+    sec.innerHTML = `
+      <p class="rtLbl">Elige tu aporte o tarea de orden</p>
+      <div class="rtChips">
+        ${sugs.map(s=>`<button type="button" class="rtChip" data-ord="${escapeHtml(s)}" aria-pressed="${s===tareaSel}">${escapeHtml(s)}</button>`).join("")}
+      </div>
+      <div class="rtField"><label>Otra tarea (opcional)</label><input class="rtInput" data-ord-otro maxlength="120" placeholder="ej: organizar mis libros" value="${sugs.includes(tareaSel) ? "" : escapeHtml(tareaSel)}"></div>
+      <div class="rtField"><label>Nota breve (opcional)</label><input class="rtInput" data-ord-nota maxlength="200" placeholder="ej: dejé la mesa despejada y guardé los cables" value="${escapeHtml(d.nota || "")}"></div>
+      <div class="rtErr hidden" data-rt-err></div>
+      <div class="rtActions">
+        <button type="button" class="go" data-rt-save>${reg ? "Actualizar aporte" : "Marcar aporte completado"}</button>
+        ${reg ? `<button type="button" class="rtQuietBtn" data-rt-desmarcar>Desmarcar este bloque</button>` : ""}
+      </div>
+    `;
+    inner.appendChild(sec);
+    sec.querySelectorAll("[data-ord]").forEach(b=>b.onclick=()=>{
+      tareaSel = b.dataset.ord;
+      sec.querySelector("[data-ord-otro]").value = "";
+      sec.querySelectorAll("[data-ord]").forEach(x=>x.setAttribute("aria-pressed", String(x === b)));
+    });
+    sec.querySelector("[data-rt-save]").onclick = async (e)=>{
+      const otro = sec.querySelector("[data-ord-otro]").value.trim();
+      const tarea = otro || tareaSel;
+      const nota = sec.querySelector("[data-ord-nota]").value.trim();
+      const err = sec.querySelector("[data-rt-err]");
+      if(!tarea){ err.textContent = "Elige o escribe qué hiciste."; err.classList.remove("hidden"); return; }
+      err.classList.add("hidden");
+      const b = e.currentTarget; b.disabled = true; b.textContent = "Guardando…";
+      try{
+        const res = await apiRutina({
+          accion:"completar",
+          bloque:"orden",
+          duracion_min:timer.minutosTranscurridos(),
+          datos:{ tarea, nota },
+        });
+        actualizarRegistroLocal("orden", res.registro);
+        cerrarRutinaModal();
+      }catch(ex){
+        err.textContent = ex.message || "No se pudo guardar."; err.classList.remove("hidden");
+        b.disabled = false; b.textContent = "Marcar aporte completado";
+      }
+    };
+    const desm = sec.querySelector("[data-rt-desmarcar]");
+    if(desm) desm.onclick = async ()=>{
+      try{ await apiRutina({ accion:"desmarcar", bloque:"orden" }); actualizarRegistroLocal("orden", null); cerrarRutinaModal(); }catch(_){}
+    };
+  }
 
   // ───────── repasar mis errores ─────────
   async function cargarErrores(){

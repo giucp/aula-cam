@@ -62,6 +62,26 @@ export function panelDemo() {
       { id: 2, materia: "MATEMÁTICAS 5G", tema: "porcentajes", modo: "quiz", nota: "El viernes es la prueba", activa: true, creada: hace(0, 9), hecha_en: null },
       { id: 1, materia: "LENGUAJE 5G", tema: "El texto narrativo", modo: null, nota: null, activa: true, creada: hace(3, 9), hecha_en: hace(3, 17) },
     ],
+    rutina: {
+      activa: true,
+      meta: { dias_meta: 5 },
+      libro: { id: 1, titulo: "El Principito", autor: "Antoine de Saint-Exupéry", total_paginas: 96, pagina_actual: 24, tiene_pdf: true, activo: true },
+      registros: [
+        {
+          fecha: dia(0), bloque: "lectura", duracion_min: 18,
+          datos: {
+            titulo: "El Principito", pag_desde: 15, pag_hasta: 24, fuente: "pdf",
+            preguntas: { concreta: "¿Por qué el principito pide que le dibujen un cordero?", abierta: "¿Qué habrías dibujado tú para explicarle cómo es tu planeta?" },
+            respuestas: { concreta: "Para que se coma los arbustos pequeños antes de que crezcan como baobabs.", abierta: "Habría dibujado el mar y las montañas con un sol grande." },
+            feedback: "Exacto, recordó el detalle de los baobabs muy bien. Y su idea del dibujo muestra mucha imaginación.",
+          },
+        },
+        { fecha: dia(0), bloque: "movimiento", duracion_min: 20, datos: { actividad: "Bailar", energia: "genial", resumen: "20 min de baile y estiramiento" } },
+        { fecha: dia(-1), bloque: "lectura", duracion_min: 15, datos: { titulo: "El Principito", pag_desde: 1, pag_hasta: 14 } },
+        { fecha: dia(-1), bloque: "movimiento", duracion_min: 25, datos: { actividad: "Bici / Patines", energia: "bien", resumen: "Vuelta en bicicleta por el parque" } },
+        { fecha: dia(-1), bloque: "creacion", duracion_min: 15, datos: { titulo: "Final alternativo", resultado: "Escribí otro final donde el zorro viajaba con él" } },
+      ],
+    },
     reportes: [{ materia: "MATEMÁTICAS 5G", tema: "TEMA 2. Polígonos y su clasificación", modo: "quiz", creado: hace(12) }],
   };
 }

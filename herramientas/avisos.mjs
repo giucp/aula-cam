@@ -35,7 +35,7 @@ const cuandoTxt = (d) => (d === 0 ? "hoy" : d === 1 ? "mañana" : d === 2 ? "pas
 function fmtMin(seg) { const m = Math.round((seg || 0) / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60 ? (m % 60) + " min" : ""}`.trim(); }
 
 // ── qué decirle al NIÑO hoy (o null) ──
-// d = { hoy, tareas, estudioHoy:boolean }
+// d = { hoy, tareas, estudioHoy:boolean, rutinaActiva:boolean, rutinaHoy:number }
 export function avisoNino(d) {
   const pend = (d.tareas || []).filter((t) => !t.hecha && t.fecha);
   const dias = (t) => diasEntre(d.hoy, t.fecha);
@@ -50,6 +50,17 @@ export function avisoNino(d) {
   if (manana.length) {
     return { clave, url: "/?ir=agenda", titulo: manana.length === 1 ? `Para mañana: ${recorta(manana[0].descripcion || "una tarea", 60)}` : `Tienes ${manana.length} cosas para mañana`,
       cuerpo: manana.length === 1 ? nombreMateria(manana[0].materia) : manana.slice(0, 3).map((t) => nombreMateria(t.materia)).join(", ") };
+  }
+  if (d.rutinaActiva) {
+    const hechos = Number(d.rutinaHoy || 0);
+    if (hechos >= 4) return null; // día completo: no molestar
+    const faltan = 4 - hechos;
+    return {
+      clave,
+      url: "/?ir=rutina",
+      titulo: hechos === 0 ? "¿Arrancamos tu día?" : `Te ${faltan === 1 ? "falta 1 bloque" : `faltan ${faltan} bloques`} hoy`,
+      cuerpo: hechos === 0 ? "Elige el bloque que más te provoque: 10 a 20 minutos y listo." : "Con uno corto de 10 a 15 minutos ya avanzas tu rutina de hoy.",
+    };
   }
   const venc = pend.filter((t) => dias(t) < 0);
   if (venc.length) {
@@ -84,13 +95,16 @@ export function avisosAdulto(d) {
   if (venc.length >= 3) out.push({ clave: `vencidas:${sumarDias(d.hoy, -d.dow)}`, url: "/familia.html", titulo: `${nom} tiene ${venc.length} tareas atrasadas`, cuerpo: venc.slice(0, 2).map((t) => recorta(t.descripcion || nombreMateria(t.materia), 40)).join(" · ") });
   // domingo: resumen de la semana (va primero)
   if (d.dow === 0) {
-    const est = d.estudio7 || [], act = d.actividad7 || [];
+    const est = d.estudio7 || [], act = d.actividad7 || [], rut7 = d.rutina7 || [];
     const diasCon = new Set([...est, ...act].map((x) => fechaCaracas(new Date(x.creado)))).size;
+    const diasRut = new Set(rut7.map((x) => String(x.fecha || "").slice(0, 10))).size;
     const seg = est.reduce((s, e) => s + (e.segundos || 0), 0);
     const quiz = act.filter((a) => a.modo === "quiz" && a.total > 0);
     const pct = quiz.length ? Math.round(quiz.reduce((s, q) => s + q.aciertos / q.total, 0) / quiz.length * 100) : null;
     const prox = pend.filter((t) => esExamen(t) && dias(t) >= 1 && dias(t) <= 7).length;
-    const partes = [`estudió ${diasCon} de 7 días`];
+    const partes = d.rutinaActiva
+      ? [`rutina ${diasRut} de 7 días (${rut7.length} bloques)`]
+      : [`estudió ${diasCon} de 7 días`];
     if (seg) partes.push(fmtMin(seg));
     if (pct != null) partes.push(`quiz ${pct}%`);
     if (venc.length) partes.push(`${venc.length} atrasada${venc.length > 1 ? "s" : ""}`);
@@ -121,19 +135,24 @@ export async function enviarAvisosDelDia(cfg, ahora = new Date()) {
   subs.forEach((s) => { if (!porNino.has(s.usuario_id)) porNino.set(s.usuario_id, []); porNino.get(s.usuario_id).push(s); });
   let enviados = 0, fallidos = 0;
   for (const [uid, lista] of porNino) {
-    const [u, tareas, act7, est7, ape] = await Promise.all([
+    const [u, tareas, act7, est7, ape, uRut, rut7] = await Promise.all([
       sbGet(cfg, `usuarios?id=eq.${uid}&select=nombre`),
       sbGet(cfg, `tareas?usuario_id=eq.${uid}&hecha=is.false&fecha=gte.${sumarDias(hoy, -45)}&select=id,materia,descripcion,tipo,fecha,hecha`),
       sbGet(cfg, `actividad?usuario_id=eq.${uid}&creado=gte.${encodeURIComponent(desde7)}&select=materia,modo,aciertos,total,creado`),
       sbGet(cfg, `estudio?usuario_id=eq.${uid}&creado=gte.${encodeURIComponent(desde7)}&select=materia,segundos,creado`),
       sbGet(cfg, `aperturas?usuario_id=eq.${uid}&order=creado.desc&limit=1&select=creado`),
+      sbGet(cfg, `usuarios?id=eq.${uid}&select=rutina_activa`),
+      sbGet(cfg, `rutina_registros?usuario_id=eq.${uid}&fecha=gte.${sumarDias(hoy, -6)}&select=fecha,bloque`),
     ]);
     const nombre = (u[0] && u[0].nombre) || "";
+    const rutinaActiva = !!(Array.isArray(uRut) && uRut[0] && uRut[0].rutina_activa);
+    const rutinaArr = Array.isArray(rut7) ? rut7 : [];
+    const rutinaHoy = rutinaArr.filter((r) => String(r.fecha || "").slice(0, 10) === hoy).length;
     const estudioHoy = [...act7, ...est7].some((x) => x.creado >= inicioHoy);
     for (const s of lista) {
       let avisos;
-      if (!s.vinculo_id) { const a = avisoNino({ hoy, tareas, estudioHoy }); avisos = a ? [a] : []; }
-      else if (vivos.has(s.vinculo_id)) avisos = avisosAdulto({ hoy, dow, nombre, tareas, actividad7: act7, estudio7: est7, ultimaApertura: ape[0] && ape[0].creado });
+      if (!s.vinculo_id) { const a = avisoNino({ hoy, tareas, estudioHoy, rutinaActiva, rutinaHoy }); avisos = a ? [a] : []; }
+      else if (vivos.has(s.vinculo_id)) avisos = avisosAdulto({ hoy, dow, nombre, tareas, actividad7: act7, estudio7: est7, ultimaApertura: ape[0] && ape[0].creado, rutinaActiva, rutina7: rutinaArr });
       else avisos = [];
       for (const a of avisos) {
         // marca primero (clave única): si ya se mandó este motivo, no se repite

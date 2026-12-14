@@ -1529,6 +1529,203 @@ body.quiz-activo .navbar { display: none; }
 .labLimInp { width: 78px; min-height: 34px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-2); font-variant-numeric: tabular-nums; }
 .labLimSave { min-height: 34px; border: 0; border-radius: 9px; padding: 5px 11px; background: var(--acc); color: var(--on-acc); font-weight: 700; font-size: .8rem; }
 
+/* ───────── RUTINA DIARIA (MODO DÍAS LIBRES / VACACIONES) ───────── */
+.rtWrap { margin: 0 0 24px; display: flex; flex-direction: column; gap: 12px; }
+.rtHero {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg);
+  padding: 16px; box-shadow: var(--sh-xs); display: flex; flex-direction: column; gap: 14px;
+}
+.rtHeroTop { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.rtHeroTx { min-width: 0; flex: 1; }
+.rtEyebrow {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: .72rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+  color: var(--acc); margin-bottom: 4px;
+}
+.rtEyebrow i { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+.rtTitle { font-family: var(--font-display); font-size: 1.25rem; font-weight: 800; line-height: 1.18; }
+.rtSub { margin-top: 4px; font-size: .85rem; color: var(--muted); line-height: 1.38; }
+.rtRing {
+  position: relative; width: 54px; height: 54px; flex: none;
+  display: grid; place-items: center;
+}
+.rtRing svg { width: 54px; height: 54px; transform: rotate(-90deg); }
+.rtRingBg { fill: none; stroke: var(--surface-2); stroke-width: 5; }
+.rtRingFg { fill: none; stroke: var(--ok); stroke-width: 5; stroke-linecap: round; transition: stroke-dashoffset .3s ease; }
+.rtRingVal {
+  position: absolute; font-family: var(--font-display); font-size: .88rem; font-weight: 800;
+  color: var(--ink); font-variant-numeric: tabular-nums;
+}
+
+/* Tira semanal de rutina */
+.rtWeekWrap { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line-2); }
+.rtWeekHead { display: flex; align-items: center; justify-content: space-between; font-size: .78rem; color: var(--muted); }
+.rtWeekHead b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.rtWeek { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.rtDay {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 6px 2px; border-radius: 10px; background: var(--surface-2);
+  border: 1px solid transparent; font-size: .72rem; color: var(--muted);
+}
+.rtDay.is-hoy { border-color: var(--acc); background: var(--acc-soft); color: var(--acc); font-weight: 700; }
+.rtDay.is-ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok-line); }
+.rtDayDot {
+  width: 20px; height: 20px; border-radius: 999px; display: grid; place-items: center;
+  background: var(--surface); border: 1px solid var(--line); font-size: .7rem; font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.rtDay.is-ok .rtDayDot { background: var(--ok); border-color: var(--ok); color: #fff; }
+.rtDay.is-ok .rtDayDot svg { width: 12px; height: 12px; stroke: currentColor; fill: none; stroke-width: 2.6; }
+
+/* Grilla de los 4 bloques */
+.rtGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 440px) { .rtGrid { grid-template-columns: 1fr; } }
+.rtCard {
+  position: relative; display: flex; align-items: flex-start; gap: 12px; text-align: left;
+  width: 100%; min-height: 76px; padding: 14px; border-radius: var(--r);
+  background: var(--surface); border: 1px solid var(--line); box-shadow: var(--sh-xs);
+  transition: transform .12s, border-color .15s, background .15s;
+}
+.rtCard:hover { border-color: color-mix(in srgb, var(--rt, var(--acc)) 45%, var(--line)); }
+.rtCard:active { transform: scale(.99); }
+.rtCard.is-done {
+  border-color: var(--ok-line);
+  background: color-mix(in srgb, var(--ok-bg) 52%, var(--surface));
+}
+.rtIco {
+  width: 40px; height: 40px; border-radius: 12px; flex: none;
+  display: grid; place-items: center;
+  background: color-mix(in srgb, var(--rt, var(--acc)) 14%, var(--surface));
+  color: var(--rt, var(--acc));
+}
+.rtIco svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.rtCard.is-done .rtIco { background: var(--ok-bg); color: var(--ok); }
+.rtBody { flex: 1; min-width: 0; }
+.rtHead { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.rtName { font-family: var(--font-display); font-size: .95rem; font-weight: 700; color: var(--ink); }
+.rtTime {
+  font-size: .72rem; font-weight: 600; color: var(--muted); white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.rtDesc {
+  margin-top: 3px; font-size: .82rem; color: var(--muted); line-height: 1.35;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.rtCard.is-done .rtDesc { color: var(--ink-2); }
+.rtCheck {
+  width: 22px; height: 22px; border-radius: 999px; flex: none;
+  display: grid; place-items: center; margin-top: 2px;
+  border: 1.5px solid var(--line); color: transparent; background: var(--surface);
+}
+.rtCard.is-done .rtCheck { background: var(--ok); border-color: var(--ok); color: #fff; }
+.rtCheck svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Modal de cada bloque */
+.rtSheet { max-width: 520px; max-height: 88vh; overflow-y: auto; }
+.rtMHead { display: flex; align-items: center; gap: 12px; padding-right: 36px; margin-bottom: 14px; }
+.rtMHeadTx h2 { font-family: var(--font-display); font-size: 1.15rem; font-weight: 800; line-height: 1.2; }
+.rtMHeadTx p { margin-top: 2px; font-size: .84rem; color: var(--muted); }
+
+/* Temporizador suave */
+.rtTimer {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line-2);
+  margin-bottom: 14px;
+}
+.rtTimerLeft { display: flex; align-items: center; gap: 8px; }
+.rtTimerVal {
+  font-family: var(--font-display); font-size: 1.15rem; font-weight: 800;
+  font-variant-numeric: tabular-nums; color: var(--ink); min-width: 56px;
+}
+.rtTimerVal.is-run { color: var(--acc); }
+.rtTimerVal.is-end { color: var(--ok); }
+.rtTimerBtns { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.rtTBtn {
+  min-height: 36px; padding: 0 11px; border-radius: 9px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--ink); font-size: .8rem; font-weight: 600;
+}
+.rtTBtn.is-on { border-color: var(--acc); background: var(--acc-soft); color: var(--acc); }
+.rtTBtn--go { background: var(--acc); border-color: var(--acc); color: var(--on-acc); }
+
+/* Campos dentro del modal */
+.rtField { margin-bottom: 12px; }
+.rtField label, .rtLbl { display: block; font-size: .82rem; font-weight: 700; color: var(--ink-2); margin-bottom: 6px; }
+.rtInput, .rtTextarea {
+  width: 100%; border: 1.5px solid var(--line); border-radius: 12px;
+  background: var(--surface-2); color: var(--ink); padding: 10px 12px; font: inherit; font-size: .92rem;
+}
+.rtInput:focus, .rtTextarea:focus { outline: none; border-color: var(--acc); background: var(--surface); }
+.rtTextarea { min-height: 76px; resize: vertical; line-height: 1.45; }
+.rtRow2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.rtChips { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
+.rtChip {
+  min-height: 38px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--surface-2); color: var(--ink-2); font-size: .83rem; font-weight: 600;
+  text-align: left;
+}
+.rtChip[aria-pressed="true"] { border-color: var(--acc); background: var(--acc-soft); color: var(--acc); }
+
+/* Tarjetas de Mente / Creación */
+.rtIdeas { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.rtIdea {
+  width: 100%; text-align: left; padding: 12px 13px; border-radius: 12px;
+  border: 1.5px solid var(--line); background: var(--surface); transition: border-color .15s, background .15s;
+}
+.rtIdea[aria-pressed="true"] { border-color: var(--acc); background: var(--acc-soft); }
+.rtIdeaTop { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.rtIdeaTop b { font-size: .92rem; color: var(--ink); }
+.rtIdeaCat {
+  font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+  padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--muted);
+}
+.rtIdea[aria-pressed="true"] .rtIdeaCat { background: var(--surface); color: var(--acc); }
+.rtIdea p { font-size: .84rem; color: var(--muted); line-height: 1.4; margin: 0; }
+
+/* Lectura: libro, fotos y preguntas IA */
+.rtBookBar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 11px 13px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line-2);
+  margin-bottom: 12px;
+}
+.rtBookTx { min-width: 0; }
+.rtBookTx b { display: block; font-size: .92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rtBookTx small { display: block; font-size: .78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rtBadgePdf {
+  display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 999px; margin-left: 6px;
+  font-size: .68rem; font-weight: 700; background: var(--ok-bg); color: var(--ok);
+}
+.rtFotos { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.rtFotoThumb { position: relative; width: 62px; height: 62px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+.rtFotoThumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rtFotoThumb button {
+  position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; border: 0; border-radius: 999px;
+  background: rgba(15, 23, 42, .75); color: #fff; font-size: .85rem; line-height: 1; display: grid; place-items: center;
+}
+.rtQBox {
+  padding: 12px 13px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line-2);
+  margin-bottom: 12px;
+}
+.rtQSaludo { font-size: .86rem; color: var(--acc); font-weight: 600; margin-bottom: 10px; }
+.rtQItem { margin-bottom: 10px; }
+.rtQItem:last-child { margin-bottom: 0; }
+.rtQItem p { font-size: .88rem; font-weight: 600; color: var(--ink); margin: 0 0 6px; line-height: 1.4; }
+.rtFeedback {
+  padding: 13px 14px; border-radius: 12px; background: var(--ok-bg); border: 1px solid var(--ok-line);
+  color: var(--ink); font-size: .88rem; line-height: 1.48; margin-bottom: 12px;
+}
+.rtFeedback b { display: block; color: var(--ok); font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }
+.rtErr { font-size: .84rem; color: var(--bad); font-weight: 600; margin: 6px 0 10px; }
+.rtActions { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.rtQuietBtn {
+  min-height: 40px; border: 0; background: none; color: var(--muted); font-size: .84rem; font-weight: 600;
+  text-decoration: underline; text-underline-offset: 3px;
+}
+.rtDoneSummary {
+  padding: 12px 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line-2);
+  font-size: .88rem; line-height: 1.5; color: var(--ink-2); margin-bottom: 12px;
+}
+.rtDoneSummary b { color: var(--ink); }
+
 /* ───────── Responsive fino (móvil chico y escritorio) ───────── */
 @media (max-width: 390px) {
   .lxFeats { grid-template-columns: 1fr; }
