@@ -15,6 +15,7 @@
 import crypto from "crypto";
 import { esDelAnioEnCurso, esDelGradoActual, inicioAnioEscolar } from "../herramientas/anio-escolar.mjs";
 import { guardarSuscripcion, enviarAvisosDelDia, avisarNino, nombreMateria } from "../herramientas/avisos.mjs";
+import { uidDeSesion } from "../herramientas/sesion.mjs";
 
 const BASE = "https://aulacam.uearzobispomendez.edu.ve";
 const ORIGIN = "https://aula-cam.vercel.app";
@@ -52,41 +53,12 @@ async function useridDeToken(token) {
   } catch (e) { return null; }
 }
 
-// ── CUENTA NATIVA (Chispa Universal, Camino B): el niño no tiene token de Moodle sino un token
-// de sesión HMAC-firmado por api/cuenta.js (payload "uid.iat" + firma). Lo validamos igual que allá
-// (misma clave derivada del service key / AUTH_SECRET) para sacar su usuario_id, SIN tocar la red.
-function authKeyNativa() {
-  const base = process.env.AUTH_SECRET || process.env.SUPABASE_SERVICE_KEY || "chispa-dev";
-  return crypto.createHash("sha256").update(base + "|chispa-auth-v1").digest();
-}
-function uidDeTokenNativo(token) {
-  if (typeof token !== "string") return null;
-  const p = token.split(".");
-  if (p.length !== 3) return null;
-  const payload = `${p[0]}.${p[1]}`;
-  const esperado = crypto.createHmac("sha256", authKeyNativa()).update(payload).digest("base64url");
-  const a = Buffer.from(p[2]), b = Buffer.from(esperado);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
-  if (Date.now() / 1000 - Number(p[1]) > 365 * 24 * 3600) return null; // 1 año
-  const id = Number(p[0]);
-  return Number.isInteger(id) ? id : null;
-}
-// Resuelve el usuario_id del niño desde SU token, sea cuenta nativa (Camino B) o aula Moodle.
-// Prueba primero el token nativo (HMAC local, sin red); si no valida, cae al token de Moodle.
-async function useridDeNino(token) {
-  const nat = uidDeTokenNativo(token);
-  if (nat != null) return nat;
-  return await useridDeToken(token);
-}
-
-// El niño se identifica primero con la firma de sesión de Chispa (b.sesion: mismo formato y clave
-// que el token nativo, ver herramientas/sesion.mjs) — sin ir al Moodle del colegio. Solo si no viene
-// o no valida, se usa el token (Moodle o nativo) como antes. Así invitar/ver/quitar adultos no falla
-// por un Moodle lento ni por un token del aula que el colegio dio por vencido.
+// El niño se identifica primero con la firma de sesión de Chispa (b.sesion, ver herramientas/sesion.mjs)
+// sin ir al Moodle del colegio. Solo si no viene o no valida, se usa el token de Moodle como respaldo.
 async function ninoDe(b) {
-  const uid = uidDeTokenNativo(b && b.sesion);
+  const uid = uidDeSesion(b && b.sesion);
   if (uid != null) return uid;
-  return await useridDeNino(b && b.token);
+  return await useridDeToken(b && b.token);
 }
 
 const ALFA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // sin 0/O/1/I: legible y sin ambigüedad
@@ -247,12 +219,9 @@ export default async function handler(req, res) {
       }).catch(() => {});
 
       const desde = inicioAnioEscolar() + "T04:00:00Z";   // 1-sep 00:00 hora de Caracas
-      const [perfilR, actividad, cumbre, notas, tareas, horario, errores, reportes, estudio, aperturas, misiones] = await Promise.all([
+      const [perfilR, actividad, notas, tareas, horario, errores, reportes, estudio, aperturas, misiones] = await Promise.all([
         sbGet(cfg, `usuarios?id=eq.${uid}&select=nombre,grado,nombre_corto,racha_dias,ultimo_acceso,accesos,ia_gasto_dia_usd,ia_limite_dia_usd,ia_ilimitado,ia_dia,reportes_ia_dia`),
         sbGet(cfg, `actividad?usuario_id=eq.${uid}&creado=gte.${desde}&select=materia,tema,modo,aciertos,total,creado&order=creado.desc&limit=2000`),
-        // Cumbre ("adelanta en vacaciones") se guarda aparte en cumbre_notas → se mezcla acá para
-        // que el panel de padres también muestre la actividad de Cumbre con su nota.
-        sbGet(cfg, `cumbre_notas?usuario_id=eq.${uid}&select=materia,tema,aciertos,total,creado&order=creado.desc&limit=100`),
         sbGet(cfg, `notas?usuario_id=eq.${uid}&select=materia,descripcion,nota,fecha,creado&order=fecha.desc.nullslast,id.desc`),
         sbGet(cfg, `tareas?usuario_id=eq.${uid}&select=materia,descripcion,tipo,fecha,hecha,creado&order=hecha.asc,fecha.asc.nullslast,id.desc&limit=200`),
         sbGet(cfg, `horario?usuario_id=eq.${uid}&select=dia,materia,orden&order=dia.asc,orden.asc`),
@@ -266,14 +235,7 @@ export default async function handler(req, res) {
         sbGet(cfg, `misiones?usuario_id=eq.${uid}&select=id,materia,tema,modo,nota,activa,creada,hecha_en&order=creada.desc&limit=10`),
       ]);
       const perfil = (Array.isArray(perfilR) && perfilR[0]) || {};
-      // fusionar actividad del aula + Cumbre (misma forma: materia/tema/modo/aciertos/total/creado)
       const actArr = Array.isArray(actividad) ? actividad.slice() : [];
-      if (Array.isArray(cumbre)) {
-        for (const c of cumbre) actArr.push({
-          materia: `Cumbre · ${c.materia || ""}`.trim(), tema: c.tema, modo: "quiz",
-          aciertos: c.aciertos, total: c.total, creado: c.creado, cumbre: true,
-        });
-      }
       actArr.sort((a, b) => new Date(b.creado || 0) - new Date(a.creado || 0));
       return res.status(200).json({
         ok: true, perfil,

@@ -458,21 +458,6 @@ async function presupuestoIA(usuarioId) {
     return { permitido: true, ilimitado: true, reportesHoy: 0 };
   }
 }
-// Tier de la cuenta (gate premium). Solo las cuentas NATIVAS gratis quedan fuera de la generación
-// (IA/Cumbre/curado); las de aula (Moodle) son plan='premium'. Fail-open: sin cfg/id/fila o error →
-// null (no bloquea) para nunca cortar por un hipo.
-async function planDe(usuarioId) {
-  const cfg = supabaseCfg();
-  if (!cfg || usuarioId == null) return null;
-  try {
-    const r = await fetch(`${cfg.url}/rest/v1/usuarios?id=eq.${encodeURIComponent(usuarioId)}&select=plan`,
-      { headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` } });
-    if (!r.ok) return null;
-    const rows = await r.json();
-    const u = Array.isArray(rows) && rows[0];
-    return u ? (u.plan || null) : null;
-  } catch (e) { return null; }
-}
 // Estado de IA para el front (batería): sin dinero crudo, solo lo necesario para el gauge.
 // `add` = costo (USD) de la generación recién hecha, para reflejar el gasto ya actualizado.
 function iaEstado(presu, add) {
@@ -629,24 +614,6 @@ function servirCurado(modo, curado, n, vistos) {
     return { ...base, _sig: sigItem(modo, it) };
   });
   return { items: muestra, wrap: modo === "retos" ? "ejercicios" : "preguntas", quedan: frescos.length - elegidos.length };
-}
-
-// Cumbre: sirve el banco curado COMPLETO (no recorta por "cantidad" ni por "vistos").
-//  - Practica (retos) → todos los ejercicios que curamos.
-//  - Demuestra (quiz) / examen → todas las preguntas curadas (esa es la nota /20).
-// El orden curado se respeta; en quiz se barajan las OPCIONES de cada pregunta.
-function servirCuradoTodo(modo, curado) {
-  const cont = curado && curado.contenido;
-  if (modo === "resumen") {
-    return cont && typeof cont === "object" && !Array.isArray(cont) ? { doc: cont } : null;
-  }
-  const items = cont && Array.isArray(cont.items) ? cont.items : [];
-  if (!items.length) return null;
-  const muestra = items.map((it) => {
-    const base = modo === "quiz" ? barajarOpciones(it) : it;
-    return { ...base, _sig: sigItem(modo, it) };
-  });
-  return { items: muestra, wrap: modo === "retos" ? "ejercicios" : "preguntas", quedan: 0 };
 }
 
 // Una o varias API keys de Gemini. Devuelve { gratis, pagas } (arreglos, sin duplicar).
@@ -938,12 +905,6 @@ export default async function handler(req, res) {
     //   al usuario_id del body y cualquiera podia leer/escribir los datos de otra niña. Ver herramientas/sesion.mjs.
     if (sesionDe(req, usuarioId) == null) return res.status(401).json(NO_AUTORIZADO);
 
-    // Gate de tier: la cuenta GRATIS (nativa sin premium) no accede a generación premium
-    // (IA, Cumbre, curado). Las cuentas de aula (Moodle) son premium → pasan. Fail-open.
-    if (usuarioId != null && (await planDe(usuarioId)) === "gratis") {
-      return res.status(403).json({ error: "Esta es una función premium de Chispa.", premium: true });
-    }
-
     const { gratis, pagas } = iaKeys();
     if (!gratis.length && !pagas.length) {
       return res.status(500).json({ error: `Falta ${esDeepSeek ? "DEEPSEEK_API_KEY" : "GEMINI_API_KEY"} en Vercel` });
@@ -974,19 +935,6 @@ export default async function handler(req, res) {
     const soloCurado = !!(req.body && req.body.soloCurado);
     const sinCurado = !!(req.body && req.body.sinCurado);
     const vistos = new Set(Array.isArray(req.body && req.body.vistos) ? req.body.vistos.map(String) : []);
-
-    // CUMBRE ("adelanta en vacaciones con Cumbre"): contenido SOLO curado por nosotros.
-    // Gemini NUNCA toca Cumbre → si el tema no está curado devolvemos sinBanco (nunca IA ni caché).
-    if (req.body && req.body.programa === "cumbre") {
-      const curado = await curadoGet(materia, tema, modo, grado, "cumbre");
-      const comun = { tema, materia: materia || null, modo, programa: "cumbre",
-        basadoEnMaterial: true, fuentes: (curado && Array.isArray(curado.fuentes)) ? curado.fuentes : [] };
-      if (!curado) return res.status(200).json({ ...comun, curado: false, sinBanco: true });
-      const s = servirCuradoTodo(modo, curado); // Cumbre: TODO el banco (sin recortar por cantidad ni vistos)
-      if (s && s.doc) return res.status(200).json({ ...s.doc, ...comun, curado: true });
-      if (s && s.items) return res.status(200).json({ [s.wrap]: s.items, ...comun, curado: true, agotado: s.quedan <= 0 });
-      return res.status(200).json({ ...comun, curado: true, agotado: true, sinItems: true });
-    }
 
     // 0) CONTENIDO CURADO: bancos revisados a mano. Se sirven ANTES del caché/Gemini
     //    (sin gastar cupo). "Con IA" (sinCurado) y las fotos lo saltan a propósito.
@@ -1236,7 +1184,7 @@ export default async function handler(req, res) {
         const chF = data && data.choices && data.choices[0];
         const seAhogo = esDeepSeek && !esfuerzoBajo && chF && chF.finish_reason === "length";
         if (seAhogo) cacheSet(claveEsf, { materia: materia || null, tema, modo, grado, cantidad: 0, contenido: { bajo: true, ts: Date.now() } }).catch(() => {});
-        if (!reintentoMalformado && ordenKeys.length === 1 && Date.now() < DEADLINE - 14000) {
+        if (!reintentoMalformado && (esDeepSeek || ordenKeys.length === 1) && Date.now() < DEADLINE - 14000) {
           reintentoMalformado = true;
           let payload2 = payload, n2 = n;
           if (seAhogo) {

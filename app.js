@@ -6,13 +6,10 @@
   // ───────── config ─────────
   const API_MOODLE   = "https://aula-cam.vercel.app/api/moodle";
   const API_GENERAR  = "https://aula-cam.vercel.app/api/generar";
-  const API_CURRICULO = "https://aula-cam.vercel.app/api/curriculo";
   const API_ERRORES  = "https://aula-cam.vercel.app/api/errores";
   const API_ACTIVIDAD = "https://aula-cam.vercel.app/api/actividad";
   const API_CURADO_INFO = "https://aula-cam.vercel.app/api/curado-info";
   const API_AGENDA = "https://aula-cam.vercel.app/api/agenda";
-  const API_CUENTA = "https://aula-cam.vercel.app/api/cuenta";   // auth propia (cuenta nativa, beta)
-  const API_MANUAL = "https://aula-cam.vercel.app/api/manual";   // Camino B: materias manuales + apuntes
 
   // modos de salida
   // Ruta de aprendizaje: los 4 pasos EN ORDEN (ids internos intactos; solo cambia lo visible).
@@ -41,9 +38,9 @@
   // la sesion guardada de ANTES de este cambio), se renueva la firma con el aula y se reintenta
   // UNA vez; el niño no ve nada. Si no se puede renovar, el flujo normal de sesion vencida decide.
   const _fetchOriginal = window.fetch.bind(window);
-  // estos endpoints se autentican solos (token del aula, cuenta nativa, panel de padres, admin) o son publicos
-  const API_SIN_FIRMA = /\/api\/(moodle|cuenta|familia|curriculo|curado-info|lab|manual)\b/;
-  function firmaSesion(){ return (SESION && (SESION.sesion || (SESION.fuente==="manual" ? SESION.token : null))) || null; }
+  // estos endpoints se autentican solos (token del aula, panel de padres, admin) o son publicos
+  const API_SIN_FIRMA = /\/api\/(moodle|familia|curado-info|lab)\b/;
+  function firmaSesion(){ return (SESION && SESION.sesion) || null; }
   let renovandoFirma=null;
   function renovarFirma(){
     if(!renovandoFirma) renovandoFirma=(async()=>{ try{ await refrescarMaterias(); } finally{ renovandoFirma=null; } })();
@@ -65,10 +62,6 @@
     }
     return r;
   };
-  let BETA = false;        // flujo de cuenta propia (nativa), solo con ?beta=1 — NO toca el login de aula
-  let RESCATE_SIGUE = null; // qué hacer tras mostrar el código de rescate
-  let origen = "actual";   // "actual" = materias del grado; "proximo" = adelantar próximo año
-  let proximoGrado = "";
   let materiaSel = null;
   let lapsoMap = {};
   let temaSel = null;
@@ -157,16 +150,10 @@
     $("#vLanding").classList.add("hidden");
     $("#vLogin").classList.add("hidden");
     $("#vPendiente").classList.add("hidden");
-    ["#vBeta","#vRegistro","#vRescate","#vLoginNat","#vRecuperar","#vSolicitud"].forEach(id=>{const e=$(id); if(e) e.classList.add("hidden");});
     $("#vHome").classList.remove("hidden");
-    // Familia YA funciona para cuentas nativas (Camino B): el niño invita con su token de Chispa y
-    // api/familia lo valida (useridDeNino).
-    const nativa=!!(SESION && SESION.fuente==="manual");
     const wfam=$("#familiaWrap"); if(wfam) wfam.classList.remove("hidden");
     pintarAvisoAula();   // aula desconectada → aviso de reconectar
     pintarBtnAvisos();
-    pintarNavCumbre();   // la pestaña Cumbre solo existe si hay track para el próximo grado
-    origen = "actual";
     const primer = (SESION.nombre||"").split(" ")[0] || "";
     $("#avatar").textContent = (primer[0]||"?").toUpperCase();
     $("#avatar").style.setProperty("--c", colorCuenta(SESION.nombre||primer));
@@ -176,16 +163,11 @@
     const g = gradoDeSesion();
     $("#gradoBadge").innerHTML = g ? `🎓 ${escapeHtml(g)}` : "";
     $("#gradoBadge").classList.toggle("hidden", !g);
-    // tarjeta "adelantar próximo año" (solo si hay grado siguiente)
-    const prox = siguienteGradoLabel();
-    const wrap = $("#destacadaWrap");
-    if(prox){ $("#proxSub").textContent = `Practica ${prox}`; wrap.classList.remove("hidden"); }
-    else wrap.classList.add("hidden");
     // 🆕 novedades del aula: cargar la foto del usuario (servidor) y luego detectar + repintar
     cargarAulaSnap().then(()=>{
       detectarNovedades();
       pintarNovedadesInicio();
-      if(origen==="actual" && SESION && SESION.materias) gridMaterias(SESION.materias);
+      if(SESION && SESION.materias) gridMaterias(SESION.materias);
     });
     pintarMaterias();
     verMaterias();
@@ -196,42 +178,22 @@
     cargarMisionFamilia(true);           // misión que mandó un adulto desde el panel
     verTab("inicio");                    // el día arranca en el escritorio
     registrarApertura();                 // panel de padres: a qué hora usa la app
-    // F4: tutorial de bienvenida — SOLO cuentas nativas (Camino B) que aún no lo vieron.
-    // Las cuentas de aula (fuente=moodle, las niñas) nunca lo ven. Se muestra una vez (persistido).
-    if(nativa && SESION && !SESION.onboarding){ setTimeout(mostrarOnboarding, 500); }
   }
 
   // ───────── pestañas (barra de navegación inferior) ─────────
-  // La pestaña Cumbre se ofrece si el grado que CURSA tiene track curado; si no, si lo tiene el
-  // siguiente (ver cumbreTrackInfo). Sin ninguno, el niño ve el "Adelántate" viejo en Materias.
-  // 2026-10-28: Cumbre se RETIRÓ de la navegación (no se usa). Todo su código, íconos e imágenes
-  // siguen intactos: para volver a ofrecerla basta con poner esto en true.
-  const CUMBRE_ACTIVA=false;
-  function pintarNavCumbre(){
-    const b=[...document.querySelectorAll("#navbar .navBtn")].find(x=>x.dataset.tab==="cumbre");
-    if(b) b.classList.toggle("hidden", !CUMBRE_ACTIVA || !cumbreTrack());
-  }
   function verTab(id){
     estudioCerrar(); quizModo(null);
     if(id!=="agenda") document.body.classList.remove("ag-form-abierto");
     $("#tabInicio").classList.toggle("hidden", id!=="inicio");
     $("#tabMaterias").classList.toggle("hidden", id!=="materias");
-    $("#tabCumbre").classList.toggle("hidden", id!=="cumbre");
     $("#tabAgenda").classList.toggle("hidden", id!=="agenda");
     $("#vHome").classList.toggle("home-v2-active", id==="inicio");
     document.body.classList.toggle("home-v2-page", id==="inicio");
-    // Inicio, Materias, Cumbre y Agenda traen su propio encabezado (título protagonista), así que la
-    // .topbar vieja —saludo + grado + racha + Salir— sobra: duplicaba el saludo del Inicio y competía
-    // con el título. Salir sigue estando en el Inicio (#btnSalirHome).
     document.body.classList.toggle("materias-v2-page", id==="materias");
     document.body.classList.toggle("agenda-v2-page", id==="agenda");
-    document.body.classList.toggle("cumbre-v2-page", id==="cumbre");
     document.querySelectorAll("#navbar .navBtn").forEach(b=>b.setAttribute("aria-pressed", String(b.dataset.tab===id)));
     if(id==="inicio"){ pintarEscritorio(); cargarMisionFamilia(); }
-    // salir de Cumbre por la navbar: el asistente vuelve al aula (origen "cumbre" no debe quedar pegado)
-    if(id!=="cumbre" && origen==="cumbre"){ $("#paneTemas").classList.remove("cumbre"); pintarMaterias(); verMaterias(); }
-    if(id==="cumbre") entrarCumbre();
-    if(id==="materias" && origen==="actual" && $("#paneMaterias") && !$("#paneMaterias").classList.contains("hidden")) pintarMaterias();
+    if(id==="materias" && $("#paneMaterias") && !$("#paneMaterias").classList.contains("hidden")) pintarMaterias();
     if(id==="agenda"){ pintarSemana(); pintarTareas(); pintarNotas(); pintarHorarioSemana(); }
     window.scrollTo({top:0});
   }
@@ -247,7 +209,9 @@
     try{
       const r=await fetch(API_AGENDA,{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({...body, usuario_id:(SESION&&SESION.id)||null})});
-      return r.json();
+      const d=await r.json().catch(()=>null);
+      if(!r.ok || !d || d.ok===false) throw new Error((d&&d.error)||`HTTP ${r.status}`);
+      return d;
     }catch(e){
       if(COLA_OFFLINE.has(body.accion)){ const c=store.get("agenda_cola")||[]; c.push(body); store.set("agenda_cola", c.slice(-50)); marcarSinConexion(true); return { ok:true, enCola:true }; }
       throw e;
@@ -439,19 +403,7 @@
     $("#homeGrade").classList.toggle("hidden",!grado);
   }
   function pintarHomeStats(){
-    const box=$("#homeStats"); if(!box) return;
-    // 2026-10-28: la barra se retiró del Inicio. "Metas activas" repetía la lista de Hoy y la energía
-    // de las niñas siempre dice 100% (no tienen tope): era ruido. La racha pasó a "Tu progreso".
-    box.classList.add("hidden"); box.innerHTML=""; return;
-    const racha=Number((SESION&&SESION.racha)||0);
-    const energia=homeEnergiaPct();
-    const pendientes=TAREAS.filter(t=>!t.hecha).length;
-    const items=[{icon:"racha",value:racha,label:racha===1?"día de racha":"días de racha"}];
-    if(energia!==null) items.push({icon:"energia",value:`${energia}%`,label:"energía"});
-    items.push({icon:"tarea",value:pendientes,label:pendientes===1?"meta activa":"metas activas"});
-    const STAT_IMG={racha:"racha",energia:"energia",tarea:"metas"};   // íconos 3D en assets/stats/
-    box.dataset.count=String(items.length);
-    box.innerHTML=items.map(x=>`<div class="h2Stat h2Stat--${x.icon}"><span class="h2StatIcon"><img src="assets/stats/${STAT_IMG[x.icon]||"metas"}.png" alt="" aria-hidden="true"></span><span class="h2StatMeta"><span class="h2StatValue">${x.value}</span><span class="h2StatLabel">${x.label}</span></span></div>`).join("");
+    const box=$("#homeStats"); if(box){ box.classList.add("hidden"); box.innerHTML=""; }
   }
   // ("Continúa aprendiendo" del Inicio se retiró: continuar vive en Materias, con su protagonista.)
   // ★ 2026-11-12 (MEJORAS 14): una tarea vencida pregunta "¿La entregaste?": "Sí" la marca hecha;
@@ -609,7 +561,7 @@
   }
   // ★ 2026-11-12: examen = tipo "examen" O una tarea cuyo texto lo dice ("Evaluación de polígonos"
   //   anotada como tarea no activaba nada). Misma regla en familia.js.
-  const RE_EXAMEN=/(ex[aá]men(es)?|evaluaci[oó]n(es)?|prueba|parcial|quiz)/i;
+  const RE_EXAMEN=/\b(ex[aá]men(es)?|evaluaci[oó]n(es)?|prueba|parcial|quiz)\b/i;
   function esExamen(t){ return !!t && (t.tipo==="examen" || RE_EXAMEN.test(String(t.descripcion||""))); }
   // El tema del aula que mejor coincide con un texto (descripción de un examen o de una nota):
   // palabras en común con el título del tema, sin las genéricas. Empate → el más reciente del aula.
@@ -1604,187 +1556,6 @@
   $("#btnEntrarLanding").onclick = ()=>{ $("#loginMsg").innerHTML=""; verLogin(); };
   $("#btnVolverLanding").onclick = ()=>{ $("#user").value=""; $("#pass").value=""; if(SESION) entrarHome(); else verLanding(); };
 
-  // ═══════════ CUENTA PROPIA (nativa, beta con ?beta=1) — via api/cuenta ═══════════
-  function ocultarBeta(){ ["#vBeta","#vRegistro","#vRescate","#vLoginNat","#vRecuperar","#vSolicitud"].forEach(id=>{const e=$(id); if(e) e.classList.add("hidden");}); }
-  function verBeta(){ ocultarVistas(); ocultarBeta(); $("#vBeta").classList.remove("hidden"); window.scrollTo({top:0}); }
-  function verSolicitud(){ ocultarVistas(); ocultarBeta(); const m=$("#solMsg"); if(m) m.innerHTML=""; $("#vSolicitud").classList.remove("hidden"); window.scrollTo({top:0}); }
-  function verRegistro(){ ocultarVistas(); ocultarBeta(); $("#regMsg").innerHTML=""; $("#vRegistro").classList.remove("hidden"); window.scrollTo({top:0}); }
-  function verLoginNat(){ ocultarVistas(); ocultarBeta(); $("#natMsg").innerHTML=""; $("#vLoginNat").classList.remove("hidden"); window.scrollTo({top:0}); }
-  function verRecuperar(){ ocultarVistas(); ocultarBeta(); $("#recMsg").innerHTML=""; $("#vRecuperar").classList.remove("hidden"); window.scrollTo({top:0}); }
-  function verRescate(codigo){ ocultarVistas(); ocultarBeta(); $("#rescateCode").textContent=codigo||"--------"; $("#vRescate").classList.remove("hidden"); window.scrollTo({top:0}); }
-
-  // aviso cuando una cuenta gratis toca algo premium (generación con IA / Cumbre / curado)
-  function avisoPremium(){
-    return `<div class="avisoPremium"><p class="apTit">Esto es parte de Chispa Premium</p>`
-      + `<p class="apTxt">Con tu cuenta gratis puedes usar tu agenda, tus tareas, tu horario y tus notas. Para desbloquear los resúmenes, quiz y práctica con IA, pídele acceso al administrador de Chispa.</p></div>`;
-  }
-
-  // arma la SESION de una cuenta nativa a partir de la respuesta de api/cuenta
-  function sesionNativa(d){
-    const u=d.usuario||{};
-    return { id:u.id, nombre:u.nombre||"", grado:u.grado||"", plan:u.plan||"gratis",
-      token:d.token, sesion:d.token, fuente:"manual", materias:[], racha:(typeof u.racha==="number"?u.racha:0),
-      onboarding:!!u.onboarding, fetched:Date.now() };
-  }
-
-  async function hacerRegistro(){
-    const nombre=$("#regNombre").value.trim(), grado=$("#regGrado").value,
-      usuario=$("#regUsuario").value.trim(), clave=$("#regClave").value, msg=$("#regMsg");
-    if(!nombre){ msg.innerHTML=errBox("Escribe tu nombre."); return; }
-    if(!grado){ msg.innerHTML=errBox("Elige tu grado."); return; }
-    if(!/^[a-zA-Z0-9._]{3,20}$/.test(usuario)){ msg.innerHTML=errBox("El usuario: 3 a 20 letras o números, sin espacios."); return; }
-    if(clave.length<6){ msg.innerHTML=errBox("La clave debe tener al menos 6 caracteres."); return; }
-    if(!($("#regConsent")&&$("#regConsent").checked)){ msg.innerHTML=errBox("Marcá la casilla de permiso para crear tu cuenta."); return; }
-    const btn=$("#btnRegistrar"); btn.disabled=true; const t=btn.textContent; btn.textContent="Creando…"; msg.innerHTML="";
-    try{
-      const r=await fetch(API_CUENTA,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accion:"registrar",usuario,clave,nombre,grado})});
-      const d=await r.json();
-      if(!d.ok){ msg.innerHTML=errBox(d.error||"No se pudo crear la cuenta."); return; }
-      SESION=sesionNativa(d); store.set("sesion",SESION);
-      $("#regNombre").value=$("#regUsuario").value=$("#regClave").value="";
-      RESCATE_SIGUE=entrarHome;
-      verRescate(d.codigoRescate);
-    }catch(e){ msg.innerHTML=errBox("No pudimos crear la cuenta. Revisa tu internet."); }
-    finally{ btn.disabled=false; btn.textContent=t; }
-  }
-
-  // F3: enviar una solicitud "agreguen mi colegio" (público; api/cuenta accion solicitar_colegio)
-  async function enviarSolicitud(){
-    const colegio=$("#solColegio").value.trim(), msg=$("#solMsg");
-    if(!colegio){ msg.innerHTML=errBox("Escribe el nombre de tu colegio."); return; }
-    const tv=$("#solTieneAula").value;
-    const cuerpo={
-      accion:"solicitar_colegio", colegio,
-      ciudad:$("#solCiudad").value.trim(), estado:$("#solEstado").value.trim(),
-      tiene_aula: tv==="si" ? true : (tv==="no" ? false : null),
-      moodle_url:$("#solUrl").value.trim(), contacto:$("#solContacto").value.trim(),
-      token:(SESION&&SESION.token)||null
-    };
-    const btn=$("#btnEnviarSolicitud"); btn.disabled=true; const t=btn.textContent; btn.textContent="Enviando…"; msg.innerHTML="";
-    try{
-      const r=await fetch(API_CUENTA,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(cuerpo)});
-      const d=await r.json();
-      if(!d.ok){ msg.innerHTML=errBox(d.error||"No se pudo enviar la solicitud."); return; }
-      $("#solColegio").value=$("#solCiudad").value=$("#solEstado").value=$("#solUrl").value=$("#solContacto").value=""; $("#solTieneAula").value="";
-      msg.innerHTML=avisoBox("¡Gracias! Recibimos tu colegio. Lo revisamos y, si tiene aula virtual, lo conectamos pronto.");
-    }catch(e){ msg.innerHTML=errBox("No pudimos enviar la solicitud. Revisa tu internet."); }
-    finally{ btn.disabled=false; btn.textContent=t; }
-  }
-
-  // ═══════════ F4: onboarding de bienvenida (solo cuentas nativas / Camino B) ═══════════
-  const ONB_STEPS = [
-    { emoji:"👋", tit:"¡Bienvenido a Chispa!", txt:"Este es tu lugar para organizarte y aprender más, a tu manera. Te mostramos lo básico en 30 segundos." },
-    { emoji:"🗓️", tit:"Tu agenda, siempre a mano", txt:"Anota tus tareas, tus notas de examen y tu horario. Es gratis y te ayuda a no perderte de nada." },
-    { emoji:"📸", tit:"Aprende con tus propios apuntes", txt:"Crea una materia, sácale una foto a tu cuaderno o escribe el tema, y Chispa te arma un resumen y un quiz para practicar." },
-    { emoji:"🔥", tit:"Suma días y energía", txt:"Entra todos los días para subir tu racha. Cada resumen o quiz que pides usa un poquito de energía." },
-    { emoji:"📲", tit:"Lleva Chispa en tu teléfono", txt:"Abre el menú de tu navegador y elige “Agregar a inicio”. Así la abres como una app, sin buscarla cada vez." },
-  ];
-  let ONB_I = 0;
-  function mostrarOnboarding(){
-    if(!(SESION && SESION.fuente==="manual")) return;   // salvaguarda: nunca a cuentas de aula
-    ONB_I = 0; renderOnbStep();
-    $("#onbOverlay").classList.remove("hidden");
-  }
-  function renderOnbStep(){
-    const s = ONB_STEPS[ONB_I]; if(!s) return;
-    $("#onbBody").innerHTML = `<div class="onbEmoji">${s.emoji}</div>`+
-      `<p class="onbTit">${escapeHtml(s.tit)}</p>`+
-      `<p class="onbTxt">${escapeHtml(s.txt)}</p>`;
-    const dots = $("#onbDots"); dots.innerHTML="";
-    ONB_STEPS.forEach((_,k)=>{ const d=document.createElement("span"); d.className="onbDot"+(k===ONB_I?" on":""); dots.appendChild(d); });
-    const ultimo = ONB_I===ONB_STEPS.length-1;
-    $("#onbSiguiente").textContent = ultimo ? "¡Empezar! ✨" : "Siguiente";
-    $("#onbSaltar").style.visibility = ultimo ? "hidden" : "visible";
-  }
-  function onbSiguiente(){
-    if(ONB_I < ONB_STEPS.length-1){ ONB_I++; renderOnbStep(); }
-    else onbTerminar();
-  }
-  function onbTerminar(){
-    $("#onbOverlay").classList.add("hidden");
-    if(SESION){ SESION.onboarding=true; try{ store.set("sesion",SESION); }catch(_){} }
-    // persistir en el server (fire-and-forget; si falla, el flag local ya evita repetirlo en este aparato)
-    if(SESION && SESION.token){
-      fetch(API_CUENTA,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accion:"onboarding_visto",token:SESION.token})}).catch(()=>{});
-    }
-  }
-  $("#onbSiguiente") && ($("#onbSiguiente").onclick=onbSiguiente);
-  $("#onbSaltar") && ($("#onbSaltar").onclick=onbTerminar);
-
-  async function hacerLoginNat(){
-    const usuario=$("#natUser").value.trim(), clave=$("#natPass").value, msg=$("#natMsg");
-    if(!usuario||!clave){ msg.innerHTML=errBox("Escribe tu usuario y tu clave."); return; }
-    const btn=$("#btnLoginNat"); btn.disabled=true; const t=btn.textContent; btn.textContent="Entrando…"; msg.innerHTML="";
-    try{
-      const r=await fetch(API_CUENTA,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accion:"login",usuario,clave})});
-      const d=await r.json();
-      if(!d.ok){ msg.innerHTML=errBox(d.error||"Usuario o clave incorrectos."); return; }
-      SESION=sesionNativa(d); store.set("sesion",SESION);
-      $("#natUser").value=$("#natPass").value="";
-      entrarHome();
-    }catch(e){ msg.innerHTML=errBox("No pudimos entrar. Revisa tu internet."); }
-    finally{ btn.disabled=false; btn.textContent=t; }
-  }
-
-  async function hacerRecuperar(){
-    const usuario=$("#recUser").value.trim(), codigoRescate=$("#recCodigo").value.trim(), claveNueva=$("#recClave").value, msg=$("#recMsg");
-    if(!usuario||!codigoRescate){ msg.innerHTML=errBox("Escribe tu usuario y el código de rescate."); return; }
-    if(claveNueva.length<6){ msg.innerHTML=errBox("La nueva clave debe tener al menos 6 caracteres."); return; }
-    const btn=$("#btnRecuperar"); btn.disabled=true; const t=btn.textContent; btn.textContent="Cambiando…"; msg.innerHTML="";
-    try{
-      const r=await fetch(API_CUENTA,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accion:"recuperar",usuario,codigoRescate,claveNueva})});
-      const d=await r.json();
-      if(!d.ok){ msg.innerHTML=errBox(d.error||"Usuario o código incorrectos."); return; }
-      SESION=sesionNativa(d); store.set("sesion",SESION);
-      $("#recUser").value=$("#recCodigo").value=$("#recClave").value="";
-      RESCATE_SIGUE=entrarHome;
-      verRescate(d.codigoRescate);   // recuperar rota el código → mostrar el nuevo
-    }catch(e){ msg.innerHTML=errBox("No pudimos recuperar la cuenta. Revisa tu internet."); }
-    finally{ btn.disabled=false; btn.textContent=t; }
-  }
-
-  // refresco/reapertura de una cuenta nativa: valida el token y actualiza racha/plan
-  async function refrescarNativa(){
-    try{
-      const r=await fetch(API_CUENTA,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accion:"sesion",token:SESION.token})});
-      const d=await r.json().catch(()=>null);
-      if(d && d.code===401){ sesionVencidaNat(); return; }
-      if(d && d.ok && d.usuario){
-        const planViejo=SESION.plan;
-        SESION.nombre=d.usuario.nombre||SESION.nombre; SESION.grado=d.usuario.grado||SESION.grado;
-        SESION.plan=d.usuario.plan||SESION.plan;
-        if(typeof d.usuario.racha==="number") SESION.racha=d.usuario.racha;
-        if(typeof d.usuario.onboarding==="boolean") SESION.onboarding=d.usuario.onboarding;
-        if(d.token){ SESION.token=d.token; SESION.sesion=d.token; }
-        SESION.fetched=Date.now(); store.set("sesion",SESION); pintarRacha();
-        // si el admin cambió el plan (p.ej. upgrade a premium), refrescar la UI que depende de él
-        // sin esperar a un re-login: el medidor de energía y el aviso premium dejan de aplicar.
-        if(SESION.plan!==planViejo) pintarEnergiaIA();
-      }
-    }catch(e){ /* sin conexión: seguimos con lo cacheado */ }
-  }
-  function sesionVencidaNat(){
-    store.del("sesion"); SESION=null; origen="actual"; materiaSel=null; temaSel=null;
-    $("#results").innerHTML=""; MIS_ERRORES=[]; PROGRESO=new Map();
-    verLoginNat(); $("#natMsg").innerHTML=errBox("Tu sesión venció. Entra de nuevo, por favor.");
-  }
-
-  $("#btnIrRegistro") && ($("#btnIrRegistro").onclick=verRegistro);
-  $("#btnIrLoginNat") && ($("#btnIrLoginNat").onclick=verLoginNat);
-  $("#btnIrMoodle") && ($("#btnIrMoodle").onclick=()=>{ $("#loginMsg").innerHTML=""; verLogin(); });
-  $("#btnIrSolicitud") && ($("#btnIrSolicitud").onclick=verSolicitud);
-  $("#btnSolVolver") && ($("#btnSolVolver").onclick=verBeta);
-  $("#btnEnviarSolicitud") && ($("#btnEnviarSolicitud").onclick=enviarSolicitud);
-  $("#btnRegVolver") && ($("#btnRegVolver").onclick=verBeta);
-  $("#btnRegistrar") && ($("#btnRegistrar").onclick=hacerRegistro);
-  $("#btnRescateSeguir") && ($("#btnRescateSeguir").onclick=()=>{ const f=RESCATE_SIGUE; RESCATE_SIGUE=null; (f||verBeta)(); });
-  $("#btnLoginNatVolver") && ($("#btnLoginNatVolver").onclick=verBeta);
-  $("#btnLoginNat") && ($("#btnLoginNat").onclick=hacerLoginNat);
-  $("#natPass") && $("#natPass").addEventListener("keydown",e=>{ if(e.key==="Enter") hacerLoginNat(); });
-  $("#btnIrRecuperar") && ($("#btnIrRecuperar").onclick=verRecuperar);
-  $("#btnRecVolver") && ($("#btnRecVolver").onclick=verLoginNat);
-  $("#btnRecuperar") && ($("#btnRecuperar").onclick=hacerRecuperar);
-
   // ── Familia (padres): el niño genera un enlace/QR para dar acceso de SOLO LECTURA a un
   //    adulto. La generación va autenticada con su token de Moodle (api/familia). El QR se
   //    carga perezosamente (solo al invitar) para no pesar el arranque.
@@ -1903,27 +1674,25 @@
   $("#familiaModal").onclick = (e)=>{ if(e.target===$("#familiaModal")) cerrarFamilia(); };
 
   $("#btnSalir").onclick = ()=>{
-    const eraNativa = !!(SESION && SESION.fuente==="manual");
-    store.del("sesion"); SESION=null; origen="actual";
+    store.del("sesion"); SESION=null;
     materiaSel=null; temaSel=null; $("#results").innerHTML="";
     MIS_ERRORES=[]; PROGRESO=new Map();
     $("#user").value=""; $("#loginMsg").innerHTML="";
-    (eraNativa || BETA) ? verBeta() : verLanding();
+    verLanding();
   };
   $("#btnSalirHome").onclick=()=>$("#btnSalir").click();
 
   // sesión vencida (token expirado): cerrar y volver al login con aviso amable
   function sesionVencida(mensaje){
-    store.del("sesion"); SESION=null; origen="actual"; materiaSel=null; temaSel=null;
+    store.del("sesion"); SESION=null; materiaSel=null; temaSel=null;
     $("#results").innerHTML=""; MIS_ERRORES=[]; PROGRESO=new Map();
     verLogin();
     $("#loginMsg").innerHTML = errBox(mensaje || "Tu sesión venció. Entra de nuevo, por favor.");
   }
   // refresca las materias en segundo plano (por si la maestra subió algo nuevo),
-  // usando el token guardado. Si el token venció → vuelve al login. No bloquea la app.
+  // usando el token guardado. Si el token venció → avisa que reconecte el aula. No bloquea la app.
   async function refrescarMaterias(){
     if(!SESION || !SESION.token) return;
-    if(SESION.fuente==="manual") return refrescarNativa();   // cuenta propia: valida por api/cuenta
     try{
       const r = await fetch(API_MOODLE,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ token: SESION.token })});
       const d = await r.json().catch(()=>null);
@@ -1942,7 +1711,7 @@
         store.set("sesion", SESION);
         pintarRacha();         // la racha pudo subir hoy → refrescar el chip sin re-loguear
         detectarNovedades();   // el material fresco puede traer 🆕
-        if(origen==="actual" && !$("#paneMaterias").classList.contains("hidden")) pintarMaterias();
+        if(!$("#paneMaterias").classList.contains("hidden")) pintarMaterias();
         if(!$("#tabInicio").classList.contains("hidden")) pintarEscritorio();
       }
     }catch(e){ /* sin conexión: seguimos con lo cacheado */ }
@@ -1954,7 +1723,7 @@
     pintarAvisoAula();
   }
   function pintarAvisoAula(){
-    const a=$("#avisoAula"); if(a) a.classList.toggle("hidden", !(SESION && SESION.aulaOff && SESION.fuente!=="manual"));
+    const a=$("#avisoAula"); if(a) a.classList.toggle("hidden", !(SESION && SESION.aulaOff));
   }
   // Reconectar: el login del aula, con "Volver" que regresa a la app (no a la portada)
   function reconectarAula(){
@@ -2148,13 +1917,10 @@
     }else actualizarErrSub();
   }
   // guarda las preguntas que la niña falló en un quiz (para repasarlas luego).
-  // Incluye Cumbre: repasar un error NO gasta IA (solo muestra la pregunta + la
-  // explicación ya guardadas), y así el error también aparece en la alerta "repasar
-  // mis errores" del aula y en el panel de Familia ("para reforzar").
   async function guardarErrores(fallidas, meta){
     if(!SESION || SESION.id==null || !fallidas.length) return;
     const matBase = (meta&&meta.materia)||null;
-    const materia = (origen==="cumbre" && matBase) ? `Cumbre · ${matBase}` : matBase;
+    const materia = matBase;
     const numerica = esNumerica(matBase||"") || esNumerica((meta&&meta.tema)||"");
     const errores = fallidas.map(f=>({
       materia, tema:(meta&&meta.tema)||null, grado:(meta&&meta.grado)||null,
@@ -2189,11 +1955,6 @@
   // registra que el niño hizo una actividad; actualiza PROGRESO al instante + guarda (fire-and-forget)
 
   function registrarActividad(meta, modo, extra){
-    if(origen==="cumbre"){          // Cumbre no se mezcla con el progreso del aula, pero SÍ guarda la nota del quiz (local)
-      if(modo==="quiz" && extra && Number.isInteger(extra.total) && extra.total>0 && Number.isInteger(extra.aciertos))
-        guardarNotaCumbre(meta, extra.aciertos, extra.total);
-      return;
-    }
     if(!SESION || SESION.id==null) return;
     const mat=(meta&&meta.materia)||null, tema=(meta&&meta.tema)||null;
     if(!tema) return;
@@ -2240,7 +2001,7 @@
     if(!SESION || SESION.id==null || MODO_LAB || !meta || !meta.tema) return;
     const items=(d && (d.preguntas||d.ejercicios||[]).length) || null;
     ESTUDIO={ sid:nuevoSid(), materia:meta.materia||null, tema:meta.tema, modo, items,
-      fuente: origen==="cumbre" ? "cumbre" : (d && d.curado ? "guia" : "ia"),
+      fuente: (d && d.curado) ? "guia" : "ia",
       ms:0, revelados:0, pistas:0, respondidas:0, aciertos:null, total:null };
     estudioReloj();
   }
@@ -2280,27 +2041,6 @@
   }
   document.addEventListener("visibilitychange",()=>{ if(!document.hidden) registrarApertura(); });
 
-  // Nota del "Demuestra" (quiz) de Cumbre: se guarda en Supabase por niño (tabla cumbre_notas
-  // vía api/actividad), así SIGUE al niño en cualquier dispositivo. Se muestra la MEJOR.
-  async function cargarNotasCumbre(){
-    CUMBRE_NOTAS = new Map();
-    if(!SESION || SESION.id==null) return;
-    try{
-      const r=await fetch(API_ACTIVIDAD,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accion:"cumbre_resumen",usuario_id:SESION.id})});
-      const d=await r.json().catch(()=>null);
-      (d&&Array.isArray(d.notas)?d.notas:[]).forEach(row=>{ if(typeof row.quizMejor==="number") CUMBRE_NOTAS.set(norm(row.materia||"")+"|"+norm(row.tema||""), row.quizMejor); });
-    }catch(e){}
-  }
-  function guardarNotaCumbre(meta,aciertos,total){
-    const mat=(meta&&meta.materia)||"", tema=(meta&&meta.tema)||""; if(!tema) return;
-    const frac=aciertos/total, key=norm(mat)+"|"+norm(tema), prev=CUMBRE_NOTAS.get(key);
-    if(prev==null || frac>prev) CUMBRE_NOTAS.set(key, frac);   // instantáneo (para verlo al volver)
-    if(SESION && SESION.id!=null){
-      try{ fetch(API_ACTIVIDAD,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accion:"cumbre_guardar",usuario_id:SESION.id,materia:mat,tema,aciertos,total})}); }catch(_){}
-    }
-  }
-  function notaCumbre(mat,tema){ const v=CUMBRE_NOTAS.get(norm(mat||"")+"|"+norm(tema||"")); return (typeof v==="number")?v:null; }
-
   // marca ✓ (hecho) / ⭐ (dominado ≥80%) en los chips del panel abierto
   // ★ 2026-11-12 (MEJORAS 10): cada tema muestra su estado en palabras (antes, un ícono chico sin
   //   texto). Sin etiqueta = no lo ha tocado (poner "Nuevo" en todos era ruido). "Material nuevo"
@@ -2326,8 +2066,8 @@
   }
   function repintarProgreso(){
     if($("#paneTemas") && !$("#paneTemas").classList.contains("hidden")){ pintarModos(); marcarChips(); pintarAcciones(); }
-    // refresca protagonista + estados de las tarjetas de materia (materias actuales)
-    if(origen==="actual" && $("#gridMaterias") && SESION && SESION.materias && SESION.materias.length && !(SESION.fuente==="manual")){
+    // refresca protagonista + estados de las tarjetas de materia
+    if($("#gridMaterias") && SESION && SESION.materias && SESION.materias.length){
       const lista=SESION.materias;
       const sub=$("#materiasSub"); if(sub){ sub.innerHTML=resumenMaterias(lista); }
       pintarDestacadaMateria(lista); pintarSegMaterias(lista); pintarGridMaterias(lista);
@@ -2472,14 +2212,7 @@
     if(s && !ver){ s.classList.add("hidden"); s.innerHTML=""; }
   }
   function pintarMaterias(){
-    origen = "actual";
-    $("#volverActual").classList.add("hidden");
-    // Cumbre vive en su propia pestaña cuando hay track (5to/1er año), sea el grado actual o el
-    // siguiente. Sin ningún track, acá se muestra el "adelántate" viejo como respaldo.
-    const track = cumbreTrack();
-    $("#destacadaWrap").classList.toggle("hidden", !!track || !siguienteGradoLabel());
     $("#erroresWrap").classList.toggle("hidden", !MIS_ERRORES.length);
-    if(SESION && SESION.fuente==="manual"){ verDestacadoMaterias(false); pintarMateriasManuales(); return; }  // Camino B
     $("#materiasHead").textContent = "Tus materias";
     const lista = SESION.materias||[];
     const sub=$("#materiasSub"); sub.innerHTML = resumenMaterias(lista); sub.classList.toggle("hidden", !sub.innerHTML);
@@ -2489,323 +2222,33 @@
     pintarGridMaterias(lista);
   }
 
-  // ───────── Camino B: materias creadas a mano (cuentas nativas) ─────────
-  const MAT_EMOJIS = ["📐","🔢","📖","🔬","🌎","🎨","🎵","💻","🏃","⚗️","🧮","🗣️"];
-  let MAT_EMOJI_SEL = MAT_EMOJIS[0];
-  async function pintarMateriasManuales(){
-    $("#materiasHead").textContent = "Mis materias";
-    $("#materiasSub").textContent = "";
-    const g=$("#gridMaterias"); g.innerHTML=`<p class="m2Empty">Cargando…</p>`;
-    let mats=[];
-    try{
-      const r=await fetch(API_MANUAL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accion:"materias",token:SESION.token})});
-      const d=await r.json(); mats=Array.isArray(d.materias)?d.materias:[];
-    }catch(_){}
-    g.innerHTML="";
-    if(!mats.length){ const e=document.createElement("p"); e.className="m2Empty"; e.textContent="Todavía no tienes materias. Crea la primera y estudia con tus propios apuntes."; g.appendChild(e); }
-    else $("#materiasSub").textContent = resumenMaterias(mats);
-    mats.forEach(m=>{
-      const mo={ nombre:m.nombre, nombreCorto:"", temas:[], _manual:true, _id:m.id, emoji:m.emoji };
-      const b=document.createElement("button"); b.className="m2Card"; b.style.setProperty("--c", m.color||colorMateria(m.nombre));
-      // El emoji acá es elección del niño y vive en la BD (no es iconografía nuestra); si no eligió, va la placa 3D.
-      b.innerHTML=`<span class="m2CardIcon">${m.emoji?escapeHtml(m.emoji):`<img src="assets/materias/${homeMateriaVisual(m.nombre).img}.png" alt="" aria-hidden="true">`}</span>`
-        + `<b>${escapeHtml(capMateria(m.nombre))}</b>`;
-      b.onclick=()=>abrirMateria(mo);
-      g.appendChild(b);
-    });
-    const add=document.createElement("button"); add.className="m2Card m2Card--nueva";
-    add.innerHTML=`<span class="m2CardIcon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg></span><b>Nueva materia</b>`;
-    add.onclick=abrirMatModal;
-    g.appendChild(add);
-  }
-  function abrirMatModal(){
-    MAT_EMOJI_SEL = MAT_EMOJIS[0];
-    $("#matNombre").value=""; $("#matMsg").innerHTML="";
-    const cont=$("#matEmojis"); cont.innerHTML="";
-    MAT_EMOJIS.forEach(e=>{
-      const b=document.createElement("button"); b.type="button"; b.className="matEmojiBtn"+(e===MAT_EMOJI_SEL?" sel":""); b.textContent=e;
-      b.onclick=()=>{ MAT_EMOJI_SEL=e; cont.querySelectorAll(".matEmojiBtn").forEach(x=>x.classList.toggle("sel", x.textContent===e)); };
-      cont.appendChild(b);
-    });
-    $("#matModal").classList.remove("hidden");
-    setTimeout(()=>{ try{ $("#matNombre").focus(); }catch(_){} }, 60);
-  }
-  function cerrarMatModal(){ $("#matModal").classList.add("hidden"); }
-  async function guardarMateriaManual(){
-    const nombre=($("#matNombre").value||"").trim(); const msg=$("#matMsg");
-    if(!nombre){ msg.innerHTML=errBox("Escribe el nombre de la materia."); return; }
-    const btn=$("#btnGuardarMat"); btn.disabled=true; const t=btn.textContent; btn.textContent="Creando…";
-    try{
-      const r=await fetch(API_MANUAL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accion:"materia_guardar",token:SESION.token,materia:{nombre,emoji:MAT_EMOJI_SEL}})});
-      const d=await r.json();
-      if(d && d.ok){ cerrarMatModal(); pintarMateriasManuales(); }
-      else { msg.innerHTML=errBox((d&&d.error)||"No se pudo crear."); }
-    }catch(_){ msg.innerHTML=errBox("Error de red. Reintenta."); }
-    finally{ btn.disabled=false; btn.textContent=t; }
-  }
-  $("#btnCerrarMat") && ($("#btnCerrarMat").onclick=cerrarMatModal);
-  $("#matModal") && ($("#matModal").onclick=(e)=>{ if(e.target===$("#matModal")) cerrarMatModal(); });
-  $("#btnGuardarMat") && ($("#btnGuardarMat").onclick=guardarMateriaManual);
-  $("#matNombre") && $("#matNombre").addEventListener("keydown",(e)=>{ if(e.key==="Enter") guardarMateriaManual(); });
-
-  // ───────── adelantar próximo año (lee el currículo guardado) ─────────
-  $("#btnProximo").onclick = entrarProximo;
-  // El "volver" del modo próximo año ahora vive en el HTML (antes se inyectaba con el
-  // encabezado): se cablea una sola vez y pintarMaterias() lo vuelve a ocultar.
-  $("#volverActual") && ($("#volverActual").onclick = ()=>{ pintarMaterias(); window.scrollTo({top:0,behavior:"smooth"}); });
-  async function entrarProximo(){
-    const grado = siguienteGradoLabel();
-    if(!grado) return;
-    const btn = $("#btnProximo"); btn.disabled = true;
-    try{
-      const r = await fetch(API_CURRICULO,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ grado })});
-      const d = await r.json();
-      const mats = (d.materias||[]).map(m=>({ nombre:m.materia, nombreCorto:m.nombre_corto, grupos:(m.temas&&m.temas.grupos)||[], _proximo:true }));
-      // El "Puente" (refuerzo del salto de grado) va PRIMERO: es lo primero que
-      // conviene que hagan los niños. Orden estable → el resto queda como venía.
-      const esPuente = m=>/puente/i.test(m.nombre||"") ? 0 : 1;
-      mats.sort((a,b)=>esPuente(a)-esPuente(b));
-      origen = "proximo"; proximoGrado = grado;
-      cargarCuradoInfo(grado);   // guía revisada del próximo grado (si la hubiera)
-      $("#destacadaWrap").classList.add("hidden");
-      $("#erroresWrap").classList.add("hidden");
-      $("#volverActual").classList.remove("hidden");
-      $("#materiasHead").textContent = grado;
-      $("#materiasSub").textContent = "Próximo año · ve un paso adelante";
-      if(!mats.length){ $("#gridMaterias").innerHTML = `<p class="m2Empty">Todavía no tenemos ${escapeHtml(grado)} cargado. ¡Pronto!</p>`; }
-      else gridMaterias(mats);
-      window.scrollTo({top:0,behavior:"smooth"});
-    }catch(e){
-      $("#gridMaterias").innerHTML = errBox("No pudimos cargar el próximo año. Intenta otra vez.", String(e.message||e));
-    }finally{ btn.disabled=false; }
-  }
-
   function verMaterias(){ $("#paneTemas").classList.add("hidden"); $("#paneErrores").classList.add("hidden"); $("#paneMaterias").classList.remove("hidden"); }
 
-  // ───────── Cumbre: pestaña propia (SOLO contenido curado; Gemini nunca toca Cumbre) ─────────
-  // Se entra por la navbar (verTab → entrarCumbre). El interior de un tema reusa el asistente
-  // (#paneTemas), que vive en #tabMaterias: por eso abrirTemaCumbre/btnBack intercambian los
-  // contenedores de pestaña a mano, dejando la navbar marcada en Cumbre.
-  let CUMBRE_MATERIAS = [];     // materias del track (para el render y los clicks)
-  let cumbreModosTema = [];     // modos disponibles del tema abierto en Cumbre
-  let CUMBRE_OPEN_MI = null;    // índice de la materia abierta (para reabrirla al volver y ver la nota)
-  let CUMBRE_NOTAS = new Map(); // notas del Demuestra por (materia|tema) del niño; sincroniza por cuenta (server)
-  // Cumbre es SOLO curado: los botones NO dicen "crear/inventar" (eso es IA), sino "leer/empezar".
-  const CUMBRE_VERBO = { resumen:"Leer el resumen", retos:"Empezar a practicar", quiz:"Empezar el quiz", examen:"Empezar el examen" };
-  const CUMBRE_CARGA = { resumen:"Abriendo tu resumen", retos:"Abriendo tu práctica", quiz:"Abriendo tu quiz", examen:"Abriendo tu examen" };
-  async function entrarCumbre(){
-    // ojo: NO se toca el estado interno de #tabMaterias (paneMaterias/paneTemas) — es otra pestaña
-    // y dejarla a medio ocultar la mostraría vacía al volver.
-    $("#paneCumbre").classList.remove("hidden");
-    $("#cumbreIntro").innerHTML = `<p class="labLoad">Cargando…</p>`;
-    $("#cumbreMaterias").innerHTML = "";
-    window.scrollTo({top:0,behavior:"smooth"});
-    const track = cumbreTrack();
-    try{
-      const [ri, rt] = await Promise.all([
-        fetch(API_CURRICULO,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ accion:"cumbre_intro" })}),
-        track ? fetch(API_CURRICULO,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ accion:"cumbre_track", track })}) : Promise.resolve(null),
-        cargarNotasCumbre(),   // notas del niño para el badge por tema (sincroniza por cuenta)
-      ]);
-      const di = await ri.json();
-      const dt = rt ? await rt.json() : { materias:[] };
-      renderCumbreIntro(di.intro||{});
-      CUMBRE_MATERIAS = (dt && dt.materias) || [];
-      renderCumbreMaterias(CUMBRE_MATERIAS);
-    }catch(e){ renderCumbreIntro({}); renderCumbreMaterias([]); }
-  }
-  function renderCumbreIntro(x){
-    // Cumbre 2.0: identidad editorial FIJA (hero + principios + calma). Del server solo se conserva
-    // el texto para la familia (curado); el resto es copy propio de la pantalla.
-    x = x || {};
-    // El track del grado que cursa se anuncia tal cual; el del grado siguiente (vacaciones) se
-    // rotula como adelanto para que el niño sepa que es material que todavía no vio en clase.
-    const { track, cuando } = cumbreTrackInfo();
-    const pill = track
-      ? `<span class="cumGradoPill">${cuando==="proximo" ? "Adelántate · retos de" : "Retos de"} ${escapeHtml(track)}</span>`
-      : "";
-    const padre = x.texto_padre ? escapeHtml(x.texto_padre)
-      : "Cumbre no reemplaza al colegio: lo complementa. Tu hijo aprende el porqué de las cosas, conecta ideas entre materias y practica a su ritmo, sin notas ni presión. Todo el contenido está curado a mano.";
-    const hero = `<div class="cumHero">`
-      + `<img class="cumHeroImg" src="assets/cumbre/cumbre-hero.webp" alt="" aria-hidden="true">`
-      + `<span class="cumHeroGrad"></span>`
-      + `<div class="cumHeroTx">`
-      +   `<p class="cumEyebrow">Cumbre</p>`
-      +   `<h2 class="cumTitle">Descubre hasta dónde puedes llegar.</h2>`
-      +   `<p class="cumDesc">Aprende, conecta ideas y supera nuevos retos a tu ritmo.</p>`
-      +   pill
-      + `</div>`
-      + `<p class="cumLema">Chispa te acompaña. Cumbre te espera.</p>`
-      + `</div>`;
-    const principios = `<h3 class="cumSecTitle">Aprende más allá de la clase</h3>`
-      + `<p class="cumSecPar">En Cumbre no solo descubres qué funciona. Aprendes por qué funciona, conectas ideas y te retas a pensar cada vez mejor.</p>`
-      + `<div class="cumPrincipios">`
-      +   `<div class="cumPrin"><b>Entiende</b><small>Descubre el porqué.</small><img class="cumPrinIco" src="assets/cumbre/cumbre-entiende.webp" alt="" aria-hidden="true"></div>`
-      +   `<div class="cumPrin"><b>Conecta</b><small>Relaciona ideas.</small><img class="cumPrinIco" src="assets/cumbre/cumbre-conecta.webp" alt="" aria-hidden="true"></div>`
-      +   `<div class="cumPrin"><b>Supérate</b><small>Ve un paso más allá.</small><img class="cumPrinIco" src="assets/cumbre/cumbre-superate.webp" alt="" aria-hidden="true"></div>`
-      + `</div>`;
-    const familia = `<details class="cumFamilia">`
-      + `<summary><img class="cumFamiliaIco" src="assets/cumbre/cumbre-familia.webp" alt="" aria-hidden="true">`
-      +   `<span class="cumFamiliaTx"><b>Para tu familia</b><small>Cómo funciona Cumbre y qué aprendes aquí.</small></span>`
-      +   `<svg class="cumFamiliaChev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></summary>`
-      + `<p class="cumFamiliaBody">${padre}</p></details>`;
-    $("#cumbreIntro").innerHTML = hero + principios + familia;
-  }
-  // materias del track de Cumbre con sus dominios/temas. Curados = practicables (📗);
-  // sin curar = "Próximamente" (Gemini nunca los genera). Índices para evitar comillas en atributos.
-  function renderCumbreMaterias(materias, openMi){
-    const cont = $("#cumbreMaterias"); cont.innerHTML = "";
-    const head0 = document.createElement("div"); head0.className = "cumRetoHead";
-    head0.innerHTML = `<h3 class="cumSecTitle">Elige tu próximo reto</h3><p class="cumSecPar cumSecPar--tight">Puedes empezar por cualquier materia.</p>`;
-    cont.appendChild(head0);
-    if(!materias.length){ const e=document.createElement("p"); e.className="cumEmpty"; e.textContent="Tus materias de Cumbre están en camino. ¡Pronto!"; cont.appendChild(e); return; }
-    materias.forEach((m, mi)=>{
-      const vis = homeMateriaVisual(m.materia);
-      const card = document.createElement("div"); card.className = "cMat";  // plegada por defecto
-      card.style.setProperty("--c", vis.color);
-      const done = m.curados||0, total = m.total||0, pct = total ? Math.round(done/total*100) : 0;
-      const head = document.createElement("button"); head.type="button"; head.className="cMatHead";
-      head.setAttribute("aria-expanded","false");
-      head.innerHTML = `<span class="cMatIco"><img src="assets/materias/${vis.img}.png" alt="" aria-hidden="true"></span>`
-        + `<span class="cMatMid"><b class="cMatNom">${escapeHtml(capMateria(limpiaNombreMateria(m.materia)))}</b>`
-        +   `<span class="cMatProg">${done} de ${total}</span>`
-        +   `<span class="cMatBar"><i style="width:${pct}%"></i></span></span>`
-        + `<svg class="cMatChevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>`;
-      const body = document.createElement("div"); body.className="cMatBody";
-      let html = "";
-      (m.dominios||[]).forEach((dom, di)=>{
-        const temas = dom.temas||[]; if(!temas.length) return;
-        html += `<div class="cDom">${escapeHtml(dom.dominio||"")}</div>`;
-        temas.forEach((t, ti)=>{
-          if(t.curado){
-            const nf = notaCumbre(m.materia, t.tema);
-            const notaHtml = (nf!=null) ? `<span class="cNota ${colorNota(Math.round(nf*20))}">${Math.round(nf*20)}/20</span>` : "";
-            html += `<button class="cTema ok" data-mi="${mi}" data-di="${di}" data-ti="${ti}"><span class="cNom">${escapeHtml(t.tema)}</span><span class="cTemaR">${notaHtml}<span class="cGo">Practicar ›</span></span></button>`;
-          }
-          else html += `<div class="cTema no"><span class="cNom">${escapeHtml(t.tema)}</span><span class="cSoon">Próximamente</span></div>`;
-        });
-      });
-      body.innerHTML = html;
-      head.onclick = ()=>{ const op=card.classList.toggle("open"); head.setAttribute("aria-expanded", String(op)); };
-      body.querySelectorAll(".cTema.ok").forEach(btn=>{
-        btn.onclick = ()=>{
-          const mm = CUMBRE_MATERIAS[+btn.dataset.mi]; if(!mm) return;
-          const tt = ((mm.dominios[+btn.dataset.di]||{}).temas||[])[+btn.dataset.ti]; if(!tt) return;
-          CUMBRE_OPEN_MI = +btn.dataset.mi;
-          abrirTemaCumbre(mm.materia, mm.grado, tt.tema, tt.modos||[]);
-        };
-      });
-      card.appendChild(head); card.appendChild(body);
-      cont.appendChild(card);
-    });
-    // reabrir la materia en la que veníamos (al volver de un tema) para ver la nota recién sacada
-    if(openMi!=null){ const c=cont.querySelectorAll(".cMat")[openMi]; if(c){ c.classList.add("open"); const h=c.querySelector(".cMatHead"); if(h) h.setAttribute("aria-expanded","true"); c.scrollIntoView({behavior:"smooth",block:"nearest"}); } }
-  }
-  // abrir un tema curado de Cumbre para practicar (reusa el panel de tema, en modo "cumbre")
-  function abrirTemaCumbre(mat, grado, tema, modos){
-    origen = "cumbre";
-    materiaSel = { nombre:mat, grado, _cumbre:true };
-    temaSel = tema; clearOtro();
-    cumbreModosTema = (modos && modos.length) ? modos : ["resumen"];
-    fotos = []; $("#results").innerHTML = "";
-    // el asistente vive en #tabMaterias: se muestra ese contenedor (la navbar sigue en Cumbre)
-    $("#tabCumbre").classList.add("hidden");
-    $("#tabMaterias").classList.remove("hidden");
-    $("#paneMaterias").classList.add("hidden");
-    $("#paneErrores").classList.add("hidden");
-    const pt = $("#paneTemas"); pt.classList.add("cumbre"); pt.classList.remove("hidden");
-    const bIA=$("#btnIA"); if(bIA) bIA.classList.add("hidden");
-    const first = ["resumen","retos","quiz","examen"].find(id=>cumbreModosTema.includes(id)) || cumbreModosTema[0];
-    setModoCumbre(first);
-    mostrarPaso(2);   // Cumbre entra directo a la actividad (el tema ya está elegido)
-  }
-  function pintarModosCumbre(){
-    const cont = $("#modos"); cont.innerHTML="";
-    MODOS.filter(mo=>cumbreModosTema.includes(mo.id)).forEach((mo)=>cont.appendChild(mkModoRow(mo, mo.id===modoSel, setModoCumbre)));
-  }
-  function setModoCumbre(id){
-    modoSel = id;
-    const mo = MODOS.find(m=>m.id===id) || MODOS[0];
-    $("#pasoCantidad").classList.toggle("hidden", !mo.conteo);
-    pintarModosCumbre();
-    setBtnGenTexto(CUMBRE_VERBO[id] || mo.cta);
-    const btnGen=$("#btnGen"); if(btnGen) btnGen.disabled=false;
-  }
-  // generar contenido de Cumbre: SOLO curado (programa=cumbre); reusa render(). Nunca IA/caché.
-  async function generarCumbre(){
-    estudioCerrar();
-    const mat=(materiaSel&&materiaSel.nombre)||"", tema=temaSel, gr=(materiaSel&&materiaSel.grado)||"";
-    if(!tema) return;
-    const mo = MODOS.find(m=>m.id===modoSel) || MODOS[0];
-    const res=$("#results"), btnGen=$("#btnGen");
-    if(btnGen) btnGen.disabled=true;
-    res.innerHTML = vistaCargando(tema, { ...mo, carga: CUMBRE_CARGA[modoSel] || "Abriendo" }, false);
-    mostrarPaso(3);   // a la vista de resultados
-    try{
-      const body = { materia:mat, tema, grado:gr, cantidad, modo:modoSel, programa:"cumbre", usuario_id:(SESION&&SESION.id)||null };
-      const r = await fetch(API_GENERAR,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-      let d; try{ d = await r.json(); }catch(_){ throw new Error("El servidor tardó demasiado. Prueba de nuevo."); }
-      if(r.status===403 && d && d.premium){ res.innerHTML = avisoPremium(); return; }
-      if(d.error){ throw new Error(d.error); }
-      if(d.sinItems || d.sinBanco){ res.innerHTML = `<div class="empty">Este tema todavía no está listo en este modo. ¡Pronto!</div>`; return; }
-      render(d);
-    }catch(e){
-      res.innerHTML = errBox("No pudimos cargar esto. Intenta de nuevo.", String(e.message||e));
-    }finally{ if(btnGen) btnGen.disabled=false; }
-  }
   $("#btnBack").onclick = async ()=>{
     if(wizPaso===3 && !(await puedeSalirDelQuiz())) return;
     if(wizPaso===3){ $("#results").innerHTML=""; mostrarPaso(2); return; }   // resultados → actividad
-    if(origen==="cumbre"){                 // en Cumbre la actividad vuelve a la lista de materias de Cumbre
-      const pt=$("#paneTemas"); pt.classList.remove("cumbre"); pt.classList.add("hidden");
-      temaSel=null; $("#results").innerHTML="";
-      renderCumbreMaterias(CUMBRE_MATERIAS, CUMBRE_OPEN_MI);   // repinta para mostrar la nota recién sacada, reabriendo la materia
-      // volver a la pestaña Cumbre (el asistente se veía dentro de #tabMaterias)
-      $("#tabMaterias").classList.add("hidden");
-      $("#paneMaterias").classList.remove("hidden");   // deja Materias lista para cuando el niño vuelva
-      $("#tabCumbre").classList.remove("hidden");
-      $("#paneCumbre").classList.remove("hidden");
-      window.scrollTo({top:0,behavior:"smooth"});
-      return;
-    }
     if(wizPaso===2){ mostrarPaso(1); return; }                                // actividad → tema
     temaSel=null; $("#results").innerHTML=""; fotos=[]; pintarFotos(); limpiarRefuerzo(); verMaterias();  // tema → materias
   };
 
   function abrirMateria(m){
-    $("#paneTemas").classList.remove("cumbre");   // por si veníamos de un tema de Cumbre
     materiaSel=m; temaSel=null; lapsoSel=null; clearOtro(); $("#results").innerHTML="";
     fotos=[]; pintarFotos();
-    const esProx = origen==="proximo";
-    NOVEDAD_TEMAS=new Set(!esProx && m.id!=null && NOVEDADES[m.id] ? NOVEDADES[m.id].map(it=>norm(it.tema)) : []);   // antes de marcarlas vistas
-    if(!esProx) marcarAulaVista(m);   // abrirla marca las novedades 🆕 como vistas
+    NOVEDAD_TEMAS=new Set(m.id!=null && NOVEDADES[m.id] ? NOVEDADES[m.id].map(it=>norm(it.tema)) : []);   // antes de marcarlas vistas
+    marcarAulaVista(m);   // abrirla marca las novedades 🆕 como vistas
     // banner de refuerzo: solo si esta materia es la de la nota floja
     if(REFUERZO && norm(m.nombre)!==norm(REFUERZO.materia||"")) limpiarRefuerzo();
     else pintarRefuerzoBanner();
-    // las fotos del cuaderno solo aplican a las materias actuales
-    $("#pasoFotos").classList.toggle("hidden", esProx);
-    if(esProx){
-      lapsoMap = {};
-      const grupos = m.grupos||[];
-      pintarGruposProximo(grupos);
-      const hay = grupos.some(g=>(g.temas||[]).length);
-      $("#sinTemas").classList.toggle("hidden", hay);
-    }else{
-      lapsoMap = construirLapsoMap(m);
-      const temas = temasPracticables(m);
-      $("#sinTemas").classList.toggle("hidden", temas.length>0);
-      pintarGrupos(temas);
-    }
+    $("#pasoFotos").classList.remove("hidden");
+    lapsoMap = construirLapsoMap(m);
+    const temas = temasPracticables(m);
+    $("#sinTemas").classList.toggle("hidden", temas.length>0);
+    pintarGrupos(temas);
     setModo("resumen");   // al abrir (sin tema) se preselecciona el primer modo
     checkReady();
     $("#paneMaterias").classList.add("hidden"); $("#paneTemas").classList.remove("hidden");
     mostrarPaso(1);
   }
-
-  // temas de la materia, agrupados por lapso. El "enfoque" de cada tema del currículo del próximo
-  // año (subtemas, nivel, errores típicos) se guarda en PROX_DESC y se manda como contexto a la IA
-  // para que genere ESPECÍFICO y no genérico.
-  let PROX_DESC = {};
 
   function abrevLapso(name){ const o=ordenLapso(name); return o===1?"1er":o===2?"2do":o===3?"3er":(name?"Otros":"Temas"); }
   function tituloLapso(name){ return name ? name.charAt(0).toUpperCase()+name.slice(1).toLowerCase() : "Temas"; }
@@ -2860,17 +2303,6 @@
     agColapsable(lista, filas, 4, `Ver ${nMas} ${nMas===1?"tema más":"temas más"}`);
     panel.appendChild(lista); cont.appendChild(panel);
     marcarChips(); pintarChips();
-  }
-
-  // currículo del próximo año: grupos ya vienen por lapso; cada tema es string o {t,d}
-  function pintarGruposProximo(grupos){
-    PROX_DESC = {};
-    const normG=(g)=>({ lapso:g.lapso||null, temas:(g.temas||[]).map(x=>{
-      const t=(x && typeof x==="object") ? x.t : x;
-      if(x && typeof x==="object" && x.d) PROX_DESC[norm(t)] = x.d;
-      return { title:t, key:t };
-    })});
-    pintarTemas((grupos||[]).map(normG));
   }
 
   // temas de la materia actual, agrupados por lapso vía lapsoMap
@@ -3022,7 +2454,7 @@
     const btnGen=$("#btnGen"); if(!btnGen) return;
     const mo=MODOS.find(m=>m.id===modoSel)||MODOS[0];
     // el botón principal va por la ruta por defecto (guía si el tema+modo está curado, si no IA)
-    const hayGuia = temaModoCurado() && !(fotos.length>0) && origen!=="cumbre";
+    const hayGuia = temaModoCurado() && !(fotos.length>0);
     setBtnGenTexto(mo.cta);
     btnGen.disabled = !tema;
     const btnIA=$("#btnIA"); if(btnIA) btnIA.classList.toggle("hidden", !(hayGuia && tema));
@@ -3031,9 +2463,7 @@
   }
 
   // ───────── GENERAR ─────────
-  // Cumbre usa el flujo aislado (solo curado). En el aula, el botón principal va por la ruta por
-  // defecto (guía si el tema+modo está curado, si no IA); el link "con IA" fuerza la IA.
-  $("#btnGen").onclick = ()=> origen==="cumbre" ? generarCumbre() : generar();
+  $("#btnGen").onclick = ()=> generar();
   $("#btnIA").onclick  = ()=> generar({via:"ia"});
   $("#btnContinuar").onclick = ()=>{ if(temaActual()) mostrarPaso(2); };
   async function generar(opts){
@@ -3041,22 +2471,16 @@
     estudioCerrar();   // la actividad anterior termina acá (la espera de la IA no cuenta como estudio)
     const tema = temaActual(); if(!tema) return;
     const mo = MODOS.find(m=>m.id===modoSel) || MODOS[0];
-    const esProx = origen==="proximo";
     const esLibre = !!$("#otro").value.trim();
-    const usaFotos = !esProx && fotos.length>0;
-    // dos caminos: "guia" (soloCurado, sin repetir) o "ia" (sinCurado, Gemini).
+    const usaFotos = fotos.length>0;
+    // dos caminos: "guia" (soloCurado, sin repetir) o "ia" (sinCurado).
     // Con fotos del cuaderno → siempre IA (son apuntes personales de la niña).
     let via = opts.via || (temaModoCurado() ? "guia" : "ia");
     if(usaFotos) via = "ia";
     const mat=(materiaSel&&materiaSel.nombre)||"General"; const gr=gradoActivo();
     // tema libre: pasamos "datos clave" como contexto para la IA (más fotos).
     const datosClave = ($("#otroDatos") && $("#otroDatos").value.trim()) || "";
-    // próximo año: el "enfoque" del tema (subtemas, nivel, errores típicos del
-    // temario) va como contexto para que la IA genere específico, no genérico.
-    const descProx = esProx ? (PROX_DESC[norm(tema)] || "") : "";
-    const contexto = esProx ? (descProx ? { materia:mat, tema, resumen:descProx, datosClave:descProx } : null)
-      : esLibre ? { materia:mat, tema, resumen:datosClave, datosClave }
-      : construirContexto(tema);
+    const contexto = esLibre ? { materia:mat, tema, resumen:datosClave, datosClave } : construirContexto(tema);
     ultimoContexto = contexto;
 
     const res=$("#results"), btnGen=$("#btnGen");
@@ -3069,7 +2493,7 @@
       .map(([ms,txt])=>setTimeout(()=>{ const l=res.querySelector(".loading"); if(!l) return; let p=l.querySelector(".loadingMas"); if(!p){ p=document.createElement("p"); p.className="loadingMas"; l.appendChild(p); } p.textContent=txt; }, ms));
     try{
       const body = { materia:mat, tema, grado:gr, cantidad, contexto, modo:modoSel,
-        token:(!esProx && SESION && !SESION.aulaOff && SESION.token)||null, fotos: esProx?[]:fotos,
+        token:(SESION && !SESION.aulaOff && SESION.token)||null, fotos,
         usuario_id:(SESION&&SESION.id)||null };
       if(via==="guia"){ body.soloCurado=true; body.vistos=vistosDe(mat,tema,modoSel,gr); }
       else {
@@ -3087,7 +2511,6 @@
       let d;
       try { d = await r.json(); }
       catch(_){ throw new Error("El servidor tardó demasiado o se cayó. Prueba de nuevo en un momentico."); }
-      if(r.status===403 && d && d.premium){ res.innerHTML = avisoPremium(); return; }
       if(d.error){ const er=new Error(d.error); er.code=d.code; er.retryAfter=d.retryAfter; throw er; }
       // el alumno ya gastó su presupuesto de IA del mes → seguir con guías/lo cacheado
       if(d.ia){ IA_ESTADO=d.ia; pintarEnergiaIA(); }   // refresca la batería de energía IA
@@ -3229,11 +2652,6 @@
   // paso directo, y un enlace secundario para elegir otra actividad.
   const ORDEN_MODOS=["resumen","retos","quiz","examen"];
   function siguienteModo(meta, modoActual){
-    if(origen==="cumbre"){   // Cumbre: solo los modos curados de ese tema, en orden
-      const disp=ORDEN_MODOS.filter(id=>cumbreModosTema.includes(id));
-      const i=disp.indexOf(modoActual);
-      return (i>=0 && i<disp.length-1) ? { modo:disp[i+1], motivo:"Sigue con el próximo paso" } : null;
-    }
     const sug=pasoSugerido(meta&&meta.materia, meta&&meta.tema);
     if(sug.modo!==modoActual || modoActual==="quiz") return sug;   // quiz flojo → repetir es lo correcto
     // la práctica/examen se registran recién al revelar una respuesta: si la sugerencia todavía es
@@ -3250,7 +2668,7 @@
     const c=document.createElement("div"); c.className="card sigPaso";
     const flecha=`<svg class="wizArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`;
     if(mo){
-      const cta=(origen==="cumbre" ? CUMBRE_VERBO[mo.id] : mo.cta) || "Seguir";
+      const cta=mo.cta || "Seguir";
       c.innerHTML=`<div class="sigHead"><img class="sigIco" src="assets/tema/${mo.img}.webp" alt="" aria-hidden="true">`+
         `<span class="sigTx"><span class="sigEyebrow">Siguiente paso</span><b>${escapeHtml(mo.nombre)}</b>`+
         `<small>${escapeHtml(s.motivo||mo.desc)}</small></span></div>`+
@@ -3267,10 +2685,7 @@
           $("#count").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(Number(b.dataset.n)===cantidad)));
         };
       });
-      c.querySelector(".sigGo").onclick=()=>{
-        if(origen==="cumbre"){ setModoCumbre(mo.id); generarCumbre(); }
-        else { setModo(mo.id); generar(); }
-      };
+      c.querySelector(".sigGo").onclick=()=>{ setModo(mo.id); generar(); };
     }else{
       // camino completo (examen hecho y quiz aprobado): el siguiente paso es otro tema
       c.innerHTML=`<div class="sigHead"><span class="sigTx"><span class="sigEyebrow">Siguiente paso</span>`+
@@ -3294,7 +2709,7 @@
   // reportes_contenido, la revisamos aparte) y ESE ítem —solo ese— se regenera con
   // IA (cantidad 1 + "recientes" para no repetir lo de pantalla) y se reemplaza al
   // momento. Excluidos: resúmenes y Cumbre (la IA no la toca).
-  function puedeReportar(){ return origen!=="cumbre" && !MODO_LAB && SESION && SESION.id!=null; }
+  function puedeReportar(){ return !MODO_LAB && SESION && SESION.id!=null; }
   function enviarReporte(item, meta, modo){
     try{ fetch(API_ACTIVIDAD,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
       accion:"reportar_item", usuario_id:SESION.id, materia:(meta&&meta.materia)||null,
@@ -3417,7 +2832,7 @@
     // respuestas en palabras: vale si escribió todas las palabras de la esperada ("hacia abajo" ⊇ "abajo")
     const pal=(t)=>String(t||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").split(/[^a-z0-9ñ]+/).filter(w=>w && !["a","al","el","la","los","las","un","una","de","del","hacia","es","son","cada","uno"].includes(w));
     const esp=pal(esperado), dad=new Set(pal(dado));
-    return esp.length>0 && esp.length<=4 && !esp.some(w=>/^d/.test(w)) && esp.every(w=>dad.has(w));
+    return esp.length>0 && esp.length<=4 && !esp.some(w=>/^\d/.test(w)) && esp.every(w=>dad.has(w));
   }
   // la pregunta "¿Te salió?" bajo la respuesta revelada (inicial: "si" si ya lo comprobó la app)
   function zonaAutoEval(c, i, ae, pregunta, inicial){
@@ -3775,7 +3190,6 @@
   function textoOtros(){ return modoSel==="retos" ? "Dame otros ejercicios" : "Dame otras preguntas"; }
   function preguntaCantidad(id){ return id==="retos" ? "¿Cuántos ejercicios quieres?" : "¿Cuántas preguntas quieres?"; }
   function renderOtros(res){
-    if(origen==="cumbre") return;   // Cumbre es SOLO curado: nada de "otra de la guía" ni "con IA"
     const wrap=document.createElement("div"); wrap.className="otrosWrap";
     if(ultimoCurado){
       // lo mostrado vino de nuestra guía: "otra de la guía" (sin repetir) o pasar a IA
@@ -3833,31 +3247,7 @@
     const g=infoGrado(); if(!g) return "";
     return g.tipo==="A" ? `${ORDN[g.n]} año` : `${ORDN[g.n]} grado`;
   }
-  // el grado que le toca el próximo año (6to grado → 1er año; 5to año no tiene siguiente)
-  function siguienteGradoLabel(){
-    const g=infoGrado(); if(!g) return null;
-    if(g.tipo==="G") return g.n<6 ? `${ORDN[g.n+1]} grado` : "1er año";
-    return g.n<5 ? `${ORDN[g.n+1]} año` : null;
-  }
-  // Tracks de Cumbre que existen hoy (2 pistas).
-  const CUMBRE_TRACKS = new Set(["5to grado", "1er año"]);
-  // Cumbre acompaña al grado que el niño CURSA. Si su grado tiene track curado, ese es el track
-  // (año escolar: Cumbre profundiza lo que está viendo en clase). Si su grado no tiene track pero
-  // el siguiente sí, Cumbre vuelve a ser "adelantarse" (vacaciones — así nació, 2026-07). Sin
-  // ninguno de los dos no hay Cumbre y Materias muestra el "Adelántate" viejo como respaldo.
-  // ★ 2026-09: antes esto colgaba SOLO de siguienteGradoLabel(). Al pasar las niñas a 5to/1er año
-  //   el track quedaba en 6to/2do (sin curar) y la pestaña Cumbre DESAPARECÍA de la navbar con
-  //   todo el contenido curado detrás. No repetir: el default es el grado actual.
-  function cumbreTrackInfo(){
-    const act = gradoDeSesion();
-    if(act && CUMBRE_TRACKS.has(act)) return { track: act, cuando: "actual" };
-    const sig = siguienteGradoLabel();
-    if(sig && CUMBRE_TRACKS.has(sig)) return { track: sig, cuando: "proximo" };
-    return { track: null, cuando: null };
-  }
-  function cumbreTrack(){ return cumbreTrackInfo().track; }
-  // grado con el que se genera/cachea según el modo (actual vs próximo año)
-  function gradoActivo(){ return origen==="proximo" ? (proximoGrado||"") : (gradoDeSesion()||"4to grado"); }
+  function gradoActivo(){ return gradoDeSesion()||"4to grado"; }
 
   // ───────── helpers de texto / estilo ─────────
   function norm(s){ return String(s||"").replace(/\s+/g," ").trim().toLowerCase(); }
@@ -3917,7 +3307,7 @@
       if(!r.ok){ $("#labErr").classList.remove("hidden"); return; }
       LAB_CLAVE=clave;
       $("#labLogin").classList.add("hidden"); $("#labApp").classList.remove("hidden");
-      labTab("usuarios");
+      labCargarUsuarios();
     }catch(_){ $("#labErr").classList.remove("hidden"); }
     finally{ btn.disabled=false; }
   }
@@ -4005,205 +3395,14 @@
     }catch(_){ card.classList.remove("saving"); alert("Error de red. Reintenta."); }
   }
 
-  // ───────── panel de COLEGIOS (alta/edición de aulas virtuales) ─────────
-  let LAB_COLEGIOS=[], LAB_SOLICITUDES=[];
-  function labTab(which){
-    const tabs={usuarios:"#labTabUsuarios",colegios:"#labTabColegios",solicitudes:"#labTabSolicitudes"};
-    const panes={usuarios:"#labBody",colegios:"#labColegios",solicitudes:"#labSolicitudes"};
-    Object.keys(tabs).forEach(k=>{
-      const tb=$(tabs[k]); if(tb) tb.classList.toggle("on",k===which);
-      const pn=$(panes[k]); if(pn) pn.classList.toggle("hidden",k!==which);
-    });
-    if(which==="usuarios") labCargarUsuarios();
-    else if(which==="colegios") labCargarColegios();
-    else if(which==="solicitudes") labCargarSolicitudes();
-  }
-  async function labCargarColegios(){
-    const cont=$("#labColegios"); cont.innerHTML=`<p class="labLoad">Cargando…</p>`;
-    try{
-      const r=await fetch(API_LAB,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accion:"colegios",clave:LAB_CLAVE})});
-      if(r.status===401){ LAB_CLAVE=""; entrarLab(); return; }
-      const d=await r.json(); LAB_COLEGIOS=Array.isArray(d.colegios)?d.colegios:[]; labPintarColegios();
-    }catch(_){ cont.innerHTML=errBox("No se pudieron cargar los colegios. Reintenta."); }
-  }
-  function labPintarColegios(){
-    const cont=$("#labColegios"); cont.innerHTML="";
-    const head=document.createElement("div"); head.className="labColHead";
-    const t=document.createElement("p"); t.className="labNota"; t.textContent=`${LAB_COLEGIOS.length} colegio(s)`;
-    const add=document.createElement("button"); add.className="labNuevoCol"; add.textContent="＋ Nuevo colegio";
-    add.onclick=()=>labEditorColegio(null);
-    head.appendChild(t); head.appendChild(add); cont.appendChild(head);
-    if(!LAB_COLEGIOS.length){ const e=document.createElement("div"); e.className="empty"; e.textContent="Aún no hay colegios. Agrega el primero."; cont.appendChild(e); return; }
-    LAB_COLEGIOS.forEach(c=>cont.appendChild(labCardColegio(c)));
-  }
-  function labCardColegio(c){
-    const card=document.createElement("div"); card.className="labCol";
-    const badges=[
-      c.tiene_moodle?`<span class="labColBadge moodle">Aula Moodle</span>`:`<span class="labColBadge manual">Sin aula</span>`,
-      c.verificado?`<span class="labColBadge ok">Verificado</span>`:`<span class="labColBadge pend">Sin verificar</span>`,
-    ].join("");
-    const lugar=[c.ciudad,c.estado].filter(Boolean).map(escapeHtml).join(", ");
-    card.innerHTML=`<div class="labColTop"><span class="labColNom">${escapeHtml(c.nombre||"(sin nombre)")}</span><span class="labColId">id ${c.id}</span></div>`
-      +`<div class="labColBadges">${badges}</div>`
-      +(lugar?`<div class="labColMeta">${lugar}</div>`:"")
-      +(c.moodle_url?`<div class="labColMeta labColUrl">${escapeHtml(c.moodle_url)}</div>`:"");
-    const btn=document.createElement("button"); btn.className="labColEdit"; btn.textContent="Editar";
-    btn.onclick=()=>labEditorColegio(c);
-    card.appendChild(btn);
-    return card;
-  }
-  function labEditorColegio(c){
-    const cont=$("#labColegios"); const editing=!!(c&&c.id!=null); c=c||{};
-    const mp=(c.mapeo_grados&&typeof c.mapeo_grados==="object")?c.mapeo_grados:{patron:"([1-6])\\s*([GA])\\b",sufijos:{G:"grado",A:"año"}};
-    const suf=mp.sufijos||{G:"grado",A:"año"}; const esc=escapeHtml;
-    cont.innerHTML="";
-    const f=document.createElement("div"); f.className="labColForm";
-    f.innerHTML=
-       `<h3 class="labColFormH">${editing?"Editar colegio":"Nuevo colegio"}</h3>`
-      +`<label class="labF">Nombre<input id="cfNombre" class="labInput2" value="${esc(c.nombre||"")}" placeholder="U.E. ..."></label>`
-      +`<div class="labFrow"><label class="labF">Ciudad<input id="cfCiudad" class="labInput2" value="${esc(c.ciudad||"")}"></label>`
-      +`<label class="labF">Estado<input id="cfEstado" class="labInput2" value="${esc(c.estado||"")}"></label></div>`
-      +`<label class="labFchk"><input id="cfTiene" type="checkbox" ${c.tiene_moodle?"checked":""}> Tiene aula virtual Moodle</label>`
-      +`<div id="cfMoodleBox">`
-      +  `<label class="labF">URL del aula<input id="cfUrl" class="labInput2" value="${esc(c.moodle_url||"")}" placeholder="https://aula.colegio.edu.ve"></label>`
-      +  `<button id="cfProbar" class="labColProbar" type="button">Probar conexión</button>`
-      +  `<p id="cfProbeMsg" class="labColProbe hidden"></p>`
-      +  `<label class="labF">Patrón de grado (regex)<input id="cfPatron" class="labInput2 mono" value="${esc(mp.patron||"")}"></label>`
-      +  `<div class="labFrow"><label class="labF">Sufijo G →<input id="cfSufG" class="labInput2" value="${esc(suf.G||"grado")}"></label>`
-      +  `<label class="labF">Sufijo A →<input id="cfSufA" class="labInput2" value="${esc(suf.A||"año")}"></label></div>`
-      +`</div>`
-      +`<label class="labFchk"><input id="cfVerif" type="checkbox" ${c.verificado?"checked":""}> Verificado (habilita la conexión real)</label>`
-      +`<div class="labColFormBtns"><button id="cfGuardar" class="go">Guardar</button><button id="cfCancelar" class="labColCancel" type="button">Cancelar</button></div>`
-      +`<p id="cfErr" class="labErr hidden"></p>`
-      +(editing?`<button id="cfBorrar" class="labColBorrar" type="button">Eliminar colegio</button>`:"");
-    cont.appendChild(f);
-    const q=(s)=>f.querySelector(s);
-    const syncBox=()=>{ q("#cfMoodleBox").style.display=q("#cfTiene").checked?"":"none"; };
-    q("#cfTiene").onchange=syncBox; syncBox();
-    q("#cfCancelar").onclick=()=>labPintarColegios();
-    q("#cfProbar").onclick=async()=>{
-      const url=(q("#cfUrl").value||"").trim(); const msg=q("#cfProbeMsg");
-      msg.className="labColProbe"; msg.textContent="Probando…";
-      try{
-        const r=await fetch(API_LAB,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accion:"colegio_probar",clave:LAB_CLAVE,moodle_url:url})});
-        if(r.status===401){ LAB_CLAVE=""; entrarLab(); return; }
-        const d=await r.json(); msg.textContent=(d.ok?"✅ ":"⚠️ ")+(d.motivo||""); msg.classList.add(d.ok?"ok":"bad");
-      }catch(_){ msg.textContent="No se pudo probar."; msg.classList.add("bad"); }
-    };
-    q("#cfGuardar").onclick=async()=>{
-      const err=q("#cfErr"); err.classList.add("hidden");
-      const tiene=q("#cfTiene").checked;
-      const colegio={
-        nombre:(q("#cfNombre").value||"").trim(),
-        ciudad:(q("#cfCiudad").value||"").trim()||null,
-        estado:(q("#cfEstado").value||"").trim()||null,
-        tiene_moodle:tiene,
-        moodle_url:tiene?((q("#cfUrl").value||"").trim()||null):null,
-        verificado:q("#cfVerif").checked,
-        mapeo_grados:tiene?{patron:(q("#cfPatron").value||"").trim(),sufijos:{G:(q("#cfSufG").value||"grado").trim(),A:(q("#cfSufA").value||"año").trim()}}:null,
-      };
-      if(editing) colegio.id=c.id;
-      if(!colegio.nombre){ err.textContent="Falta el nombre."; err.classList.remove("hidden"); return; }
-      const btn=q("#cfGuardar"); btn.disabled=true;
-      try{
-        const r=await fetch(API_LAB,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accion:"colegio_guardar",clave:LAB_CLAVE,colegio})});
-        if(r.status===401){ LAB_CLAVE=""; entrarLab(); return; }
-        const d=await r.json();
-        if(d&&d.ok){ await labCargarColegios(); }
-        else{ err.textContent=(d&&d.error)||"No se pudo guardar."; err.classList.remove("hidden"); btn.disabled=false; }
-      }catch(_){ err.textContent="Error de red."; err.classList.remove("hidden"); btn.disabled=false; }
-    };
-    if(editing) q("#cfBorrar").onclick=async()=>{
-      if(!confirm("¿Borrar este colegio? No se puede deshacer.")) return;
-      const err=q("#cfErr"); err.classList.add("hidden");
-      const btn=q("#cfBorrar"); btn.disabled=true;
-      try{
-        const r=await fetch(API_LAB,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accion:"colegio_borrar",clave:LAB_CLAVE,id:c.id})});
-        if(r.status===401){ LAB_CLAVE=""; entrarLab(); return; }
-        const d=await r.json();
-        if(d&&d.ok){ await labCargarColegios(); }
-        else{ err.textContent=(d&&d.error)||"No se pudo borrar."; err.classList.remove("hidden"); btn.disabled=false; }
-      }catch(_){ err.textContent="Error de red."; err.classList.remove("hidden"); btn.disabled=false; }
-    };
-  }
-
-  // ───────── panel de SOLICITUDES (F3: "agreguen mi colegio") ─────────
-  async function labCargarSolicitudes(){
-    const cont=$("#labSolicitudes"); cont.innerHTML=`<p class="labLoad">Cargando…</p>`;
-    try{
-      const r=await fetch(API_LAB,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accion:"solicitudes",clave:LAB_CLAVE})});
-      if(r.status===401){ LAB_CLAVE=""; entrarLab(); return; }
-      const d=await r.json(); LAB_SOLICITUDES=Array.isArray(d.solicitudes)?d.solicitudes:[]; labPintarSolicitudes();
-    }catch(_){ cont.innerHTML=errBox("No se pudieron cargar las solicitudes. Reintenta."); }
-  }
-  function labPintarSolicitudes(){
-    const cont=$("#labSolicitudes"); cont.innerHTML="";
-    const pend=LAB_SOLICITUDES.filter(s=>!s.atendida).length;
-    const head=document.createElement("p"); head.className="labNota";
-    head.textContent=`${LAB_SOLICITUDES.length} solicitud(es) · ${pend} sin atender`;
-    cont.appendChild(head);
-    if(!LAB_SOLICITUDES.length){ const e=document.createElement("div"); e.className="empty"; e.textContent="Todavía no hay solicitudes de colegio."; cont.appendChild(e); return; }
-    // sin atender primero, luego por fecha desc
-    LAB_SOLICITUDES.slice().sort((a,b)=>(a.atendida?1:0)-(b.atendida?1:0)).forEach(s=>cont.appendChild(labCardSolicitud(s)));
-  }
-  function labCardSolicitud(s){
-    const card=document.createElement("div"); card.className="labUser"+(s.atendida?"":" pend");
-    const top=document.createElement("div"); top.className="labUserTop";
-    const aula = s.tiene_aula===true?"🖥️ con aula":(s.tiene_aula===false?"sin aula":"aula ?");
-    top.innerHTML=`<span class="labUserInfo"><span class="labUserNom">${escapeHtml(s.colegio||"(sin nombre)")}</span>`
-      +`<span class="labUserMeta">${escapeHtml([s.ciudad,s.estado].filter(Boolean).join(", ")||"—")} · ${labFecha(s.creado)}</span></span>`
-      +`<span class="labUserGrado${s.tiene_aula==null?" sin":""}">${escapeHtml(aula)}</span>`;
-    card.appendChild(top);
-    const det=[];
-    if(s.moodle_url) det.push(`Aula: ${escapeHtml(s.moodle_url)}`);
-    if(s.contacto)   det.push(`Contacto: ${escapeHtml(s.contacto)}`);
-    if(s.nota)       det.push(escapeHtml(s.nota));
-    if(s.origen_uid) det.push(`(de la cuenta id ${s.origen_uid})`);
-    if(det.length){ const p=document.createElement("p"); p.className="labUserMeta"; p.style.padding="0 14px 4px"; p.innerHTML=det.join("<br>"); card.appendChild(p); }
-    const row=document.createElement("div"); row.className="labUserRow";
-    const at=document.createElement("button"); at.className="labToggle"+(s.atendida?" si":" no");
-    at.textContent=s.atendida?"✅ Atendida":"⬜ Marcar atendida";
-    at.onclick=()=>labSolicitudSet(s,{atendida:!s.atendida},card);
-    const del=document.createElement("button"); del.className="labToggle small no"; del.textContent="🗑 Borrar";
-    del.onclick=()=>{ if(confirm("¿Borrar esta solicitud?")) labSolicitudBorrar(s,card); };
-    row.appendChild(at); row.appendChild(del); card.appendChild(row);
-    return card;
-  }
-  async function labSolicitudSet(s,campos,card){
-    card.classList.add("saving");
-    try{
-      const r=await fetch(API_LAB,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accion:"solicitud_atender",clave:LAB_CLAVE,id:s.id,atendida:campos.atendida})});
-      if(r.status===401){ LAB_CLAVE=""; entrarLab(); return; }
-      const d=await r.json();
-      if(d&&d.ok){ Object.assign(s,campos); card.replaceWith(labCardSolicitud(s)); }
-      else{ card.classList.remove("saving"); alert("No se pudo guardar. Reintenta."); }
-    }catch(_){ card.classList.remove("saving"); alert("Error de red. Reintenta."); }
-  }
-  async function labSolicitudBorrar(s,card){
-    card.classList.add("saving");
-    try{
-      const r=await fetch(API_LAB,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accion:"solicitud_borrar",clave:LAB_CLAVE,id:s.id})});
-      if(r.status===401){ LAB_CLAVE=""; entrarLab(); return; }
-      const d=await r.json();
-      if(d&&d.ok){ LAB_SOLICITUDES=LAB_SOLICITUDES.filter(x=>x.id!==s.id); labPintarSolicitudes(); }
-      else{ card.classList.remove("saving"); alert("No se pudo borrar. Reintenta."); }
-    }catch(_){ card.classList.remove("saving"); alert("Error de red. Reintenta."); }
-  }
-
   $("#labEntrar").onclick=labLogin;
   $("#labClave").addEventListener("keydown",(e)=>{ if(e.key==="Enter") labLogin(); });
-  $("#labTabUsuarios").onclick=()=>labTab("usuarios");
-  $("#labTabColegios").onclick=()=>labTab("colegios");
-  $("#labTabSolicitudes") && ($("#labTabSolicitudes").onclick=()=>labTab("solicitudes"));
   window.addEventListener("hashchange",()=>{ if(location.hash==="#lab" && !MODO_LAB) entrarLab(); });
 
   // ───────── arranque (al final: todas las consts/funciones ya están definidas) ─────────
   (function arrancar(){
     // cuarto de pruebas (admin), oculto: si se entra por #lab, no seguir el flujo normal
     if(location.hash === "#lab"){ entrarLab(); return; }
-    // flag de cuenta propia (beta): ?beta=1 lo enciende y queda guardado (sobrevive a la PWA)
-    if(/[?&]beta=1/.test(location.search)){ try{ store.set("beta", 1); }catch(_){} }
-    BETA = store.get("beta") === 1;
     try{
       let s = store.get("sesion");
       if(!(s && s.materias)){
@@ -4217,17 +3416,11 @@
       }
       if(s && s.materias){
         SESION = s; entrarHome();
-        // refresco en 2º plano. Nativo (Camino B): SIEMPRE — es liviano (api/cuenta sesion) y toma al
-        // instante los cambios que hace el admin (p.ej. subir a premium). Aula (Moodle): solo si la
-        // sesión ya tiene sus horas, porque su refresh pega al Moodle lento del colegio.
         const viejo = !s.fetched || (Date.now() - s.fetched > 4*3600*1000);
-        // sin firma (sesiones guardadas antes de 2026-10-20) tambien se refresca YA, asi la primera
-        // llamada a la agenda no tiene que fallar y reintentar.
-        if(s.fuente==="manual" || viejo || !firmaSesion()) renovarFirma();
+        if(viejo || !firmaSesion()) renovarFirma();
         irPendiente();   // se abrió tocando un aviso
         return;
       }
-      if(BETA) verBeta();   // sin sesión + flujo nativo → pantalla crear/entrar
     }catch(e){
       // si algo falla al restaurar la sesión, NO congelar: mostrar la landing
       SESION=null; try{ store.del("sesion"); }catch(_){}

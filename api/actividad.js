@@ -85,45 +85,9 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, progreso });
     }
 
-    // ── Notas del "Demuestra" (quiz) de CUMBRE — tabla aparte cumbre_notas, no se mezcla
-    //    con el progreso del aula. Se guarda cada intento; la MEJOR se agrega al leer.
-    if (b.accion === "cumbre_guardar") {
-      const tema = rec(b.tema, 200);
-      if (!tema || !Number.isInteger(b.aciertos) || !Number.isInteger(b.total) ||
-          b.total <= 0 || b.aciertos < 0 || b.aciertos > b.total) {
-        return res.status(400).json({ error: "datos inválidos" });
-      }
-      await fetch(`${cfg.url}/rest/v1/cumbre_notas`, {
-        method: "POST",
-        headers: { ...hdr(cfg), "Content-Type": "application/json" },
-        body: JSON.stringify({
-          usuario_id: uid, materia: rec(b.materia, 120) || null, tema,
-          aciertos: b.aciertos, total: b.total,
-        }),
-      });
-      return res.status(200).json({ ok: true });
-    }
-
-    if (b.accion === "cumbre_resumen") {
-      const q = `${cfg.url}/rest/v1/cumbre_notas?usuario_id=eq.${uid}` +
-        `&select=materia,tema,aciertos,total&order=creado.desc&limit=3000`;
-      const r = await fetch(q, { headers: hdr(cfg) });
-      const rows = r.ok ? await r.json() : [];
-      const map = new Map();
-      for (const row of Array.isArray(rows) ? rows : []) {
-        if (!Number.isInteger(row.total) || row.total <= 0 || !Number.isInteger(row.aciertos)) continue;
-        const key = norm(row.materia) + "|" + norm(row.tema);
-        const v = row.aciertos / row.total;
-        const e = map.get(key);
-        if (!e) map.set(key, { materia: row.materia, tema: row.tema, quizMejor: v });
-        else if (v > e.quizMejor) e.quizMejor = v;
-      }
-      return res.status(200).json({ ok: true, notas: [...map.values()] });
-    }
-
     // ── Reporte de contenido malo: cualquier usuario marca un ejercicio/pregunta de
     //    Practica/Demuestra/Examen como malo. Queda en reportes_contenido (lo revisamos
-    //    a mano) y el front regenera SOLO ese ítem. Resumen y Cumbre quedan fuera.
+    //    a mano) y el front regenera SOLO ese ítem. Resumen queda fuera.
     if (b.accion === "reportar_item") {
       const modo = String(b.modo || "");
       const item = b.item;
@@ -151,7 +115,7 @@ export default async function handler(req, res) {
       const items = n(b.items, 50);
       const fila = {
         usuario_id: uid, materia: rec(b.materia, 120) || null, tema: rec(b.tema, 200) || null,
-        modo: b.modo, fuente: ["guia", "ia", "cumbre"].includes(b.fuente) ? b.fuente : null, segundos,
+        modo: b.modo, fuente: ["guia", "ia"].includes(b.fuente) ? b.fuente : null, segundos,
         items, revelados: n(b.revelados, 50), pistas: n(b.pistas, 50),
         // nunca más respondidas que preguntas (antes un reporte podía dejar "9 de 8")
         respondidas: items != null && n(b.respondidas, 50) != null ? Math.min(n(b.respondidas, 50), items) : n(b.respondidas, 50),

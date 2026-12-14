@@ -21,7 +21,7 @@ const KEY_NINOS = "familia_ninos";        // [{token, nombre, grado}]
 const KEY_ACTIVO = "familia_activo";      // índice del hijo que se está viendo
 const KEY_TOKEN_VIEJO = "familia_ptoken"; // migración desde la versión de 1 solo hijo
 const KEY_PERIODO = "familia_periodo";    // "7" | "30" | "anio"
-const FAMILIA_V = "v21";                   // versión visible (footer y errores) para saber qué código corre
+const FAMILIA_V = "v22";                   // versión visible (footer y errores) para saber qué código corre
 const app = document.getElementById("app");
 const PANEL_CACHE = {};                   // token -> data del panel (en memoria, esta sesión)
 let PANEL_ACTUAL = null;                  // { d, ninos, i, staleTs, detalle } para re-pintar al cambiar filtros
@@ -35,7 +35,7 @@ const DIAS_C = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 const MESES_C = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const TIPO_T = { tarea: "Tarea", trabajo: "Trabajo", examen: "Examen" };
 // examen = tipo "examen" O una tarea que lo dice ("Evaluación de polígonos" anotada como tarea). Misma regla que app.js.
-const RE_EXAMEN = /(ex[aá]men(es)?|evaluaci[oó]n(es)?|prueba|parcial|quiz)/i;
+const RE_EXAMEN = /\b(ex[aá]men(es)?|evaluaci[oó]n(es)?|prueba|parcial|quiz)\b/i;
 const esExamen = (t) => !!t && (t.tipo === "examen" || RE_EXAMEN.test(String(t.descripcion || "")));
 const MODO = {
   resumen: { l: "Resumen", v: "Leyó el resumen" },
@@ -43,7 +43,7 @@ const MODO = {
   quiz: { l: "Quiz", v: "Hizo un quiz" },
   examen: { l: "Simulacro", v: "Simulacro de examen" },
 };
-const FUENTE = { guia: "Guía revisada", ia: "Generado con IA", cumbre: "Cumbre" };
+const FUENTE = { guia: "Guía revisada", ia: "Generado con IA" };
 const FMT_YMD = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "America/Caracas" });
 const FMT_HORA = new Intl.DateTimeFormat("es", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "America/Caracas" });
 const FMT_H24 = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hour12: false, timeZone: "America/Caracas" });

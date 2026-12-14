@@ -6,9 +6,6 @@
     "api/moodle.js": {
       "maxDuration": 60
     },
-    "api/manual.js": {
-      "maxDuration": 60
-    },
     "api/familia.js": {
       "maxDuration": 60
     }

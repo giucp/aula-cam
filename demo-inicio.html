@@ -25,41 +25,132 @@
 <body>
 <div class="wrap">
 
-  <!-- ╔═══ LANDING ═══╗ -->
+  <!-- ╔═══ LANDING ═══╗
+       UNA sola pantalla que se scrollea (no 3): el principio 10 de la lámina define el recorrido
+       Chispa → Valor → CTA → Pasos → Padres, que es UNA secuencia. El niño que ya conoce Chispa
+       toca el CTA y nunca baja; las secciones de abajo son para el adulto que evalúa (F7).
+       "Para los padres" va UNA vez, al final: en los mockups se repetía por ser el mismo
+       componente dibujado en cada frame. Kit de assets: assets/onboarding/ (ver ASSET_INVENTORY).
+  ═══╗ -->
   <section id="vLanding">
-    <p class="hi">Chispa</p>
-    <h1>Tu aula virtual, convertida en práctica <span class="star">✨</span></h1>
-    <p class="sub">Chispa toma lo que tus maestros suben al aula virtual y lo convierte en resúmenes, retos, quiz y exámenes de práctica hechos para ti.</p>
-    <div class="panel">
-      <p class="lbl">¿Cómo funciona?</p>
-      <div class="comoPasos">
-        <div class="comoPaso"><span class="n">1</span><div><b>Entra con tu usuario del aula virtual</b><small>El mismo de siempre, nada nuevo que memorizar.</small></div></div>
-        <div class="comoPaso"><span class="n">2</span><div><b>Escoge tu materia y tu tema</b><small>Verás los mismos temas que están viendo en clase.</small></div></div>
-        <div class="comoPaso"><span class="n">3</span><div><b>Aprende, practica y ponte a prueba</b><small>La IA crea ejercicios a partir de tus propias guías de clase, y te guía paso a paso: primero entiendes, luego practicas, y al final simulas tu examen.</small></div></div>
+    <!-- HERO — manda la ESCENA, no una tarjeta. Dos capas reales: el aula a sangre (el fondo deja
+         la pared vacía arriba a propósito, ahí va el texto) y Chispa apoyada en el piso. Jamás
+         envolver esto en una caja blanca: eso la volvería un sticker (el error de las 2 landings
+         anteriores). Texto, números y botón son HTML/CSS, nunca imagen (regla del inventario). -->
+    <header class="lxHero">
+      <div class="lxHeroTx">
+        <p class="lxEyebrow">Chispa</p>
+        <h1 class="lxTitle">Tu aula virtual,<br /><span>hecha para ti</span></h1>
+        <p class="lxLede">Todo lo que aprendes en clase, ahora en un solo lugar para que practiques, entiendas y apruebes.</p>
       </div>
-      <button class="go" id="btnEntrarLanding" style="margin-top:18px">Entrar a practicar</button>
-    </div>
-    <div class="panel panelPadres">
-      <p class="lblPadres">Para los padres</p>
-      <p class="txtPadres">Chispa se conecta al aula virtual del colegio con el usuario del alumno únicamente para leer sus materias y guías. La clave se usa una sola vez para conectarse y no se guarda. Los ejercicios se generan a partir del material real que asignan los docentes, y la app registra el avance del niño (temas practicados y resultados de sus quizzes) solo para guiar su aprendizaje.</p>
-    </div>
+      <img class="lxChispa" src="assets/onboarding/chispa-laptop.webp" alt="Chispa practicando en su laptop" />
+      <button class="lxCta" id="btnEntrarLanding">
+        <span>Entrar a practicar</span>
+        <span class="lxCtaIco" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg></span>
+      </button>
+    </header>
+
+    <!-- Cómo funciona: para el que llega nuevo (y para el adulto). El niño ya no está acá. -->
+    <section class="lxSection">
+      <h2 class="lxH2">¿Cómo funciona?</h2>
+      <p class="lxSub">Así es tu aula virtual en 3 simples pasos.</p>
+      <ol class="lxSteps">
+        <li class="lxStep">
+          <span class="lxStepN">1</span>
+          <div class="lxStepTx"><b>Entra con tu usuario del aula</b><small>El mismo de siempre.</small></div>
+          <span class="lxStepArt" aria-hidden="true"><img src="assets/onboarding/paso-acceso.webp" alt="" /></span>
+        </li>
+        <li class="lxStep">
+          <span class="lxStepN">2</span>
+          <div class="lxStepTx"><b>Escoge tu materia y tu tema</b><small>Los mismos que estás viendo en clase.</small></div>
+          <span class="lxStepArt" aria-hidden="true"><img src="assets/onboarding/paso-materias.webp" alt="" /></span>
+        </li>
+        <li class="lxStep">
+          <span class="lxStepN">3</span>
+          <div class="lxStepTx"><b>Aprende, practica y ponte a prueba</b><small>Primero entiendes, después practicas, y al final simulas tu examen.</small></div>
+          <!-- el inventario pide Chispa y la lista como DOS capas independientes -->
+          <span class="lxStepArt lxStepArt--dual" aria-hidden="true">
+            <img class="lxStepLista" src="assets/onboarding/paso-lista.webp" alt="" />
+            <img src="assets/onboarding/chispa-escribiendo.webp" alt="" />
+          </span>
+        </li>
+      </ol>
+    </section>
+
+    <!-- Beneficios: la otra pose protagonista (una por pantalla, regla del inventario). -->
+    <section class="lxSection">
+      <h2 class="lxH2">Todo en un solo lugar para que avances <span>más y mejor</span></h2>
+      <div class="lxShow" aria-hidden="true">
+        <img class="lxShowChispa" src="assets/onboarding/chispa-brazos.webp" alt="" />
+        <img class="lxBadge lxBadge--lista"  src="assets/onboarding/badge-lista.webp" alt="" />
+        <img class="lxBadge lxBadge--check"  src="assets/onboarding/badge-check.webp" alt="" />
+        <img class="lxBadge lxBadge--morado" src="assets/onboarding/badge-trofeo-morado.webp" alt="" />
+        <img class="lxBadge lxBadge--dorado" src="assets/onboarding/badge-trofeo-dorado.webp" alt="" />
+      </div>
+      <div class="lxFeats">
+        <div class="lxFeat"><img src="assets/onboarding/icono-resumenes.webp" alt="" aria-hidden="true" /><b>Resúmenes inteligentes</b><small>Entiende rápido lo más importante.</small></div>
+        <div class="lxFeat"><img src="assets/onboarding/icono-retos.webp" alt="" aria-hidden="true" /><b>Retos y prácticas</b><small>Ejercicios para reforzar lo aprendido.</small></div>
+        <div class="lxFeat"><img src="assets/onboarding/icono-simulacros.webp" alt="" aria-hidden="true" /><b>Simulacros de examen</b><small>Practica como si fuera el día real.</small></div>
+        <div class="lxFeat"><img src="assets/onboarding/icono-progreso.webp" alt="" aria-hidden="true" /><b>Tu progreso</b><small>Sigue tu avance y celebra logros.</small></div>
+      </div>
+    </section>
+
+    <!-- Padres: secundaria, neutra y al final. Informa sin competir con el CTA (principio 7). -->
+    <details class="lxPadres">
+      <summary>
+        <img src="assets/onboarding/icono-padres.webp" alt="" aria-hidden="true" />
+        <span class="lxPadresTx"><b>Para los padres</b><small>Consulta el acceso y la seguridad</small></span>
+        <svg class="lxPadresChev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+      </summary>
+      <p class="lxPadresBody">Chispa se conecta al aula virtual del colegio con el usuario del alumno únicamente para leer sus materias y guías. La clave se usa una sola vez para conectarse y no se guarda. Los ejercicios se generan a partir del material real que asignan los docentes, y la app registra el avance del niño (temas practicados y resultados de sus quizzes) solo para guiar su aprendizaje.</p>
+    </details>
   </section>
 
-  <!-- ╔═══ LOGIN ═══╗ -->
+  <!-- ╔═══ LOGIN ═══╗
+       Misma lengua que la landing: escena a sangre por capas (cuarto + laptop), texto en HTML.
+       El formulario va DENTRO de la pantalla de la laptop, posicionado en % sobre el asset
+       (medido: pantalla interior = x 154-1036, y 68-594 de 1192x956 → left 12.92% / top 7.11%
+       / width 74% / height 55.02%). Como es un rectángulo recto, no hace falta perspectiva.
+       Sin etiquetas encima de los campos: la pantalla del asset es 16:10 y no dan los píxeles
+       (con etiquetas el botón se sale por abajo). El ícono + placeholder cumplen esa función y
+       la etiqueta real va oculta para lectores de pantalla.
+  ═══╗ -->
   <section id="vLogin" class="hidden">
-    <button class="back" id="btnVolverLanding">‹ Volver</button>
-    <p class="hi">Chispa</p>
-    <h1>Mis Retos <span class="star">✨</span></h1>
-    <p class="sub">Entra con tu usuario y clave del aula virtual y aprende con cosas hechas para ti.</p>
-    <div class="panel">
-      <div class="field">
-        <p class="lbl"><span class="n">1</span> Usuario</p>
-        <input id="user" type="text" placeholder="tu usuario o correo" autocomplete="username" autocapitalize="none" style="margin-bottom:12px" />
-        <p class="lbl"><span class="n">2</span> Clave</p>
-        <input id="pass" type="password" placeholder="tu contraseña" autocomplete="current-password" />
+    <div class="lgHero">
+      <button class="lgBack" id="btnVolverLanding">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>Volver
+      </button>
+      <div class="lgHeroTx">
+        <p class="lgEyebrow">Chispa</p>
+        <h1 class="lgTitle">Conecta con <span>tu aula</span></h1>
+        <p class="lgLede">Usa los datos que te dieron en el colegio.</p>
       </div>
-      <button class="go" id="btnLogin" style="margin-top:16px">Entrar</button>
+
+      <div class="lgLaptop">
+        <img class="lgLaptopArt" src="assets/onboarding/login-laptop.webp" alt="" aria-hidden="true" />
+        <form class="lgScreen" id="lgForm" novalidate>
+          <label class="lgSr" for="user">Usuario</label>
+          <div class="lgField">
+            <svg class="lgFieldIco" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M5.5 20a6.5 6.5 0 0 1 13 0"/></svg>
+            <input id="user" type="text" placeholder="Usuario" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" />
+          </div>
+          <label class="lgSr" for="pass">Contraseña</label>
+          <div class="lgField">
+            <svg class="lgFieldIco" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10.5" width="16" height="10" rx="2.5"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg>
+            <input id="pass" type="password" placeholder="Contraseña" autocomplete="current-password" />
+            <button type="button" class="lgEye" id="btnVerPass" aria-label="Mostrar contraseña" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.8"/><path class="lgEyeSlash" d="M4 20L20 4"/></svg>
+            </button>
+          </div>
+          <button class="lgGo" id="btnLogin" type="submit">Entrar</button>
+        </form>
+      </div>
+
       <div id="loginMsg"></div>
+      <p class="lgSafe">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10.5" width="16" height="10" rx="2.5"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg>
+        Tus datos están protegidos.
+      </p>
     </div>
   </section>
 
@@ -295,9 +386,6 @@
     <div id="paneMaterias">
       <!-- Encabezado: el título manda; el contexto es una línea tranquila (sin badges compitiendo). -->
       <div class="m2Head">
-        <button class="m2Back hidden" id="volverActual">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>Mis materias
-        </button>
         <h2 class="m2Title" id="materiasHead">Tus materias</h2>
         <p class="m2Lede" id="materiasLede">Continúa aprendiendo a tu ritmo.</p>
         <p class="m2Sub" id="materiasSub"></p>
@@ -319,15 +407,6 @@
 
       <!-- Las materias, como grilla con estado. -->
       <div class="m2Grid" id="gridMaterias"></div>
-
-      <!-- Cumbre ya NO se entra por acá: tiene su propia pestaña en la navbar. -->
-      <div id="destacadaWrap" class="m2Aside">
-        <button class="m2Row m2Row--next" id="btnProximo">
-          <span class="m2RowIcon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg></span>
-          <span class="m2RowTx"><b>Adelántate al próximo año</b><small id="proxSub">Practica el próximo año</small></span>
-          <svg class="m2Chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
-        </button>
-      </div>
     </div>
 
     <!-- repasar mis errores -->
@@ -419,163 +498,20 @@
     </div>
     </div><!-- /tabMaterias -->
 
-    <!-- CUMBRE: pestaña propia (antes se entraba por una tarjeta al final de Materias).
-         Hero editorial + principios + materias; el interior lo arma el JS (renderCumbre*).
-         Al abrir un tema se usa el asistente (#paneTemas, que vive en #tabMaterias). -->
-    <div id="tabCumbre" class="hidden">
-      <div id="paneCumbre" class="cumbreV2">
-        <div id="cumbreIntro"></div>
-        <div id="cumbreMaterias"></div>
-      </div>
-    </div>
-
     <!-- barra de navegación inferior -->
     <nav class="navbar" id="navbar" aria-label="Navegación principal">
       <button class="navBtn" data-tab="inicio" aria-pressed="true"><span class="nIcon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3.5 10.5 12 3l8.5 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-4.5v-6h-5v6H5a1.5 1.5 0 0 1-1.5-1.5z"/></svg></span><span class="nTxt">Inicio</span></button>
       <button class="navBtn" data-tab="materias" aria-pressed="false"><span class="nIcon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11a3 3 0 0 1 3 3v15a3 3 0 0 0-3-3H4z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H14v18a3 3 0 0 1 3-3h3z"/></svg></span><span class="nTxt">Materias</span></button>
-      <button class="navBtn" data-tab="cumbre" aria-pressed="false"><span class="nIcon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 20h20L14.5 5.5 10.6 13 8 9.4z"/><path d="M12.2 13.6l2.3-3.1"/></svg></span><span class="nTxt">Cumbre</span></button>
       <button class="navBtn" data-tab="agenda" aria-pressed="false"><span class="nIcon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="3"/><path d="M8 3v4M16 3v4M4 10h16M8 14h3M8 17h6"/></svg></span><span class="nTxt">Agenda</span></button>
     </nav>
-  </section>
-
-  <!-- ╔═══ CUENTA PROPIA (nativa, beta: solo con ?beta=1) ═══╗ -->
-  <section id="vBeta" class="hidden">
-    <p class="hi">Chispa</p>
-    <h1>Aprendé a tu manera <span class="star">✨</span></h1>
-    <p class="sub">Crea tu cuenta de Chispa y empieza: tu agenda, tus notas y contenido para aprender más. Si tu colegio tiene aula virtual, la conectas después.</p>
-    <div class="panel">
-      <button class="go" id="btnIrRegistro">Crear mi cuenta</button>
-      <button class="salir" id="btnIrLoginNat" style="width:100%;margin-top:12px">Ya tengo cuenta · Entrar</button>
-    </div>
-    <button class="linkSec" id="btnIrMoodle">Entrar con el aula virtual de mi colegio ›</button>
-    <button class="linkSec" id="btnIrSolicitud">¿Tu colegio tiene aula virtual y no aparece? Pedí que lo agreguemos ›</button>
-  </section>
-
-  <section id="vSolicitud" class="hidden">
-    <button class="back" id="btnSolVolver">‹ Volver</button>
-    <p class="hi">Chispa</p>
-    <h1>Agrega tu colegio</h1>
-    <p class="sub">Cuéntanos cuál es tu colegio. Si tiene aula virtual, lo revisamos y lo conectamos a Chispa. Mientras tanto puedes usar tu cuenta creando tus materias a mano.</p>
-    <div class="panel">
-      <div class="field">
-        <p class="lbl"><span class="n">1</span> Nombre del colegio</p>
-        <input id="solColegio" type="text" placeholder="U.E. ..." autocomplete="off" style="margin-bottom:12px" />
-        <p class="lbl"><span class="n">2</span> Ciudad y estado</p>
-        <input id="solCiudad" type="text" placeholder="Ciudad" autocomplete="off" style="margin-bottom:8px" />
-        <input id="solEstado" type="text" placeholder="Estado" autocomplete="off" style="margin-bottom:12px" />
-        <p class="lbl"><span class="n">3</span> ¿Tiene aula virtual?</p>
-        <select id="solTieneAula" class="selNat" style="margin-bottom:12px">
-          <option value="">No sé</option>
-          <option value="si">Sí, tiene aula virtual</option>
-          <option value="no">No tiene aula virtual</option>
-        </select>
-        <p class="lbl"><span class="n">4</span> Link del aula <span class="lblOpt">(si lo sabes)</span></p>
-        <input id="solUrl" type="text" placeholder="https://aula.tucolegio.edu.ve" autocomplete="off" inputmode="url" autocapitalize="none" style="margin-bottom:12px" />
-        <p class="lbl"><span class="n">5</span> Cómo contactarte <span class="lblOpt">(opcional)</span></p>
-        <input id="solContacto" type="text" placeholder="Tu nombre y WhatsApp o correo" autocomplete="off" />
-      </div>
-      <button class="go" id="btnEnviarSolicitud" style="margin-top:16px">Enviar solicitud</button>
-      <div id="solMsg"></div>
-    </div>
-  </section>
-
-  <section id="vRegistro" class="hidden">
-    <button class="back" id="btnRegVolver">‹ Volver</button>
-    <p class="hi">Chispa</p>
-    <h1>Crear mi cuenta</h1>
-    <p class="sub">Elige un usuario y una clave. No hace falta correo.</p>
-    <div class="panel">
-      <div class="field">
-        <p class="lbl"><span class="n">1</span> Tu nombre</p>
-        <input id="regNombre" type="text" placeholder="Cómo te llamás" autocomplete="off" style="margin-bottom:12px" />
-        <p class="lbl"><span class="n">2</span> Tu grado</p>
-        <select id="regGrado" class="selNat" style="margin-bottom:12px">
-          <option value="">Elige tu grado…</option>
-          <option value="1er grado">1er grado</option>
-          <option value="2do grado">2do grado</option>
-          <option value="3er grado">3er grado</option>
-          <option value="4to grado">4to grado</option>
-          <option value="5to grado">5to grado</option>
-          <option value="6to grado">6to grado</option>
-          <option value="1er año">1er año</option>
-          <option value="2do año">2do año</option>
-          <option value="3er año">3er año</option>
-          <option value="4to año">4to año</option>
-          <option value="5to año">5to año</option>
-        </select>
-        <p class="lbl"><span class="n">3</span> Usuario</p>
-        <input id="regUsuario" type="text" placeholder="letras y números, sin espacios" autocomplete="username" autocapitalize="none" style="margin-bottom:12px" />
-        <p class="lbl"><span class="n">4</span> Clave</p>
-        <input id="regClave" type="password" placeholder="mínimo 6 caracteres" autocomplete="new-password" />
-      </div>
-      <label class="consent">
-        <input type="checkbox" id="regConsent" />
-        <span>Soy mayor de edad, o tengo permiso de mi mamá, papá o representante para usar Chispa.</span>
-      </label>
-      <details class="privNota">
-        <summary>¿Qué hacemos con tus datos?</summary>
-        <p>Guardamos tu usuario, tu grado y lo que practicas en Chispa, solo para ayudarte a aprender. No te pedimos correo ni teléfono, y no compartimos tus datos con nadie. Si quieres, un adulto de tu familia puede ver tu progreso cuando tú le das acceso; nunca puede cambiar nada.</p>
-      </details>
-      <button class="go" id="btnRegistrar" style="margin-top:16px">Crear cuenta</button>
-      <div id="regMsg"></div>
-    </div>
-  </section>
-
-  <section id="vRescate" class="hidden">
-    <p class="hi">Chispa</p>
-    <h1>¡Cuenta creada! 🎉</h1>
-    <p class="sub">Guarda este <b>código de rescate</b>: te sirve para recuperar tu cuenta si olvidas la clave. Se muestra una sola vez.</p>
-    <div class="panel" style="text-align:center">
-      <p class="famMini">Tu código de rescate</p>
-      <p class="rescateCode" id="rescateCode">--------</p>
-      <p class="famHint">Anotalo o sacale una foto. Si lo perdés y olvidás la clave, tendrás que pedir ayuda para recuperar la cuenta.</p>
-      <button class="go" id="btnRescateSeguir" style="margin-top:14px">Ya lo guardé, seguir</button>
-    </div>
-  </section>
-
-  <section id="vLoginNat" class="hidden">
-    <button class="back" id="btnLoginNatVolver">‹ Volver</button>
-    <p class="hi">Chispa</p>
-    <h1>Entrar <span class="star">✨</span></h1>
-    <p class="sub">Con tu usuario y clave de Chispa.</p>
-    <div class="panel">
-      <div class="field">
-        <p class="lbl"><span class="n">1</span> Usuario</p>
-        <input id="natUser" type="text" placeholder="tu usuario" autocomplete="username" autocapitalize="none" style="margin-bottom:12px" />
-        <p class="lbl"><span class="n">2</span> Clave</p>
-        <input id="natPass" type="password" placeholder="tu clave" autocomplete="current-password" />
-      </div>
-      <button class="go" id="btnLoginNat" style="margin-top:16px">Entrar</button>
-      <div id="natMsg"></div>
-      <button class="linkSec" id="btnIrRecuperar" style="margin-top:10px">Olvidé mi clave ›</button>
-    </div>
-  </section>
-
-  <section id="vRecuperar" class="hidden">
-    <button class="back" id="btnRecVolver">‹ Volver</button>
-    <p class="hi">Chispa</p>
-    <h1>Recuperar mi cuenta</h1>
-    <p class="sub">Con tu usuario y el código de rescate que guardaste.</p>
-    <div class="panel">
-      <div class="field">
-        <p class="lbl"><span class="n">1</span> Usuario</p>
-        <input id="recUser" type="text" placeholder="tu usuario" autocomplete="username" autocapitalize="none" style="margin-bottom:12px" />
-        <p class="lbl"><span class="n">2</span> Código de rescate</p>
-        <input id="recCodigo" type="text" placeholder="el código de 8 letras" autocapitalize="characters" style="margin-bottom:12px" />
-        <p class="lbl"><span class="n">3</span> Nueva clave</p>
-        <input id="recClave" type="password" placeholder="mínimo 6 caracteres" autocomplete="new-password" />
-      </div>
-      <button class="go" id="btnRecuperar" style="margin-top:16px">Cambiar clave y entrar</button>
-      <div id="recMsg"></div>
-    </div>
   </section>
 
   <!-- CUARTO DE PRUEBAS (admin, oculto: solo se ve navegando a #lab) -->
   <section id="vLab" class="hidden">
     <div id="labLogin" class="labWrap">
       <div class="labCard">
-        <h1 class="labH">🧪 Cuarto de pruebas</h1>
-        <p class="labSub">Vista privada de administrador. Ingresa tu clave para revisar el contenido.</p>
+        <h1 class="labH">Panel de administración</h1>
+        <p class="labSub">Vista privada de administrador. Ingresa tu clave.</p>
         <input id="labClave" type="password" class="labInput" placeholder="Clave de administrador" autocomplete="off" />
         <button id="labEntrar" class="go">Entrar</button>
         <p id="labErr" class="labErr hidden">Clave incorrecta.</p>
@@ -583,16 +519,9 @@
     </div>
     <div id="labApp" class="hidden">
       <header class="labTop">
-        <span class="labTitle">🧪 Panel</span>
-        <div class="labTabs">
-          <button id="labTabUsuarios" class="labTab on">👥 Usuarios</button>
-          <button id="labTabColegios" class="labTab">🏫 Colegios</button>
-          <button id="labTabSolicitudes" class="labTab">📩 Solicitudes</button>
-        </div>
+        <span class="labTitle">Panel · Usuarios</span>
       </header>
       <div id="labBody"></div>
-      <div id="labColegios" class="hidden"></div>
-      <div id="labSolicitudes" class="hidden"></div>
     </div>
   </section>
 
@@ -620,32 +549,6 @@
       <div id="horarioEditorDias"></div>
       <div class="acciones heAcciones">
         <button class="go" id="btnGuardarHorario">Guardar horario</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Nueva materia (Camino B, cuentas nativas) -->
-  <div id="matModal" class="hidden famOverlay">
-    <div class="famSheet">
-      <button class="famClose" id="btnCerrarMat" aria-label="Cerrar">✕</button>
-      <p class="famEyebrow">📚 Mis materias</p>
-      <p class="famTit">Nueva materia</p>
-      <input id="matNombre" class="labInput2" placeholder="Ej: Matemática" maxlength="60" autocomplete="off" />
-      <p class="famMini" style="margin-top:14px">Elige un ícono</p>
-      <div id="matEmojis" class="matEmojiRow"></div>
-      <button class="go" id="btnGuardarMat" style="margin-top:16px">Crear materia</button>
-      <div id="matMsg"></div>
-    </div>
-  </div>
-
-  <!-- Onboarding de bienvenida (F4) — solo cuentas nativas (Camino B), una vez por usuario -->
-  <div id="onbOverlay" class="hidden famOverlay">
-    <div class="famSheet onbSheet">
-      <div id="onbBody" class="onbBody"></div>
-      <div class="onbDots" id="onbDots"></div>
-      <div class="onbNav">
-        <button class="linkSec" id="onbSaltar" style="margin:0">Saltar</button>
-        <button class="go" id="onbSiguiente" style="width:auto;flex:1">Siguiente</button>
       </div>
     </div>
   </div>
